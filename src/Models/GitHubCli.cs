@@ -39,13 +39,28 @@ namespace SourceGit.Models
 
             // Desktop launchers do not always carry the login shell's PATH.
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            dirs.Add(Path.Combine(home, ".local", "bin"));
-            dirs.Add(Path.Combine(home, "bin"));
-            dirs.Add("/usr/local/bin");
-            dirs.Add("/usr/bin");
-            dirs.Add("/snap/bin");
-            dirs.Add("/home/linuxbrew/.linuxbrew/bin");
-            dirs.Add("/opt/homebrew/bin");
+            if (OperatingSystem.IsWindows())
+            {
+                // MSI and winget (machine scope), winget (user scope), Scoop, Chocolatey.
+                var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                dirs.Add(Path.Combine(programFiles, "GitHub CLI"));
+                dirs.Add(Path.Combine(localAppData, "Programs", "GitHub CLI"));
+                dirs.Add(Path.Combine(localAppData, "Microsoft", "WinGet", "Links"));
+                dirs.Add(Path.Combine(home, "scoop", "shims"));
+                dirs.Add(Path.Combine(programData, "chocolatey", "bin"));
+            }
+            else
+            {
+                dirs.Add(Path.Combine(home, ".local", "bin"));
+                dirs.Add(Path.Combine(home, "bin"));
+                dirs.Add("/usr/local/bin");
+                dirs.Add("/usr/bin");
+                dirs.Add("/snap/bin");
+                dirs.Add("/home/linuxbrew/.linuxbrew/bin");
+                dirs.Add("/opt/homebrew/bin");
+            }
 
             var exe = OperatingSystem.IsWindows() ? "gh.exe" : "gh";
             foreach (var dir in dirs)

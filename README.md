@@ -74,6 +74,26 @@ The executable is `src/bin/Debug/net10.0/GitGator`.
 For a managed Release build, use `-c Release -p:DisableAOT=true`.
 See [build instructions](build/README.md) for publishing and native dependencies.
 
+## Build and run on Windows
+
+Install [Git for Windows](https://git-scm.com/download/win) (it brings Git
+Credential Manager, which GitGator uses for HTTPS sign-in) and the .NET 10 SDK
+(`winget install Microsoft.DotNet.SDK.10`). Then, in PowerShell:
+
+```powershell
+git submodule update --init --recursive
+dotnet restore GitGator.slnx
+dotnet build GitGator.slnx -c Debug --no-restore
+dotnet run --project src/GitGator.csproj --no-build
+```
+
+To make a self-contained folder and zip, run
+`./build/scripts/package.win.ps1` (add `-Runtime win-arm64` for ARM). It writes
+`build\GitGator\GitGator.exe` and `build\gitgator_<version>.<runtime>.zip`.
+Settings live in `%APPDATA%\GitGator`; an empty `data` folder next to
+`GitGator.exe` keeps them there instead (portable mode). For **Sign in with
+GitHub**, install the GitHub CLI with `winget install GitHub.cli`.
+
 ## Signing in
 
 When Git needs to sign in over HTTPS, GitGator opens a **Connect an account**
@@ -118,13 +138,14 @@ Linux uses `${XDG_CONFIG_HOME:-~/.config}/GitGator` for settings and
 also use a separate GitGator directory. Existing SourceGit data is not migrated.
 Repository-specific settings use `gitgator.*` files inside `.git`.
 
-SourceGit update prompts are disabled. CI only builds on Ubuntu and never
-publishes. A development desktop entry is provided in `packaging/linux`;
+SourceGit update prompts are disabled. CI builds on Ubuntu and Windows and
+keeps the Windows zip as a short-lived build artifact; it never publishes a
+release. A development desktop entry is provided in `packaging/linux`;
 installing or packaging the app remains a separate step.
 
 ## Initial priorities
 
-1. Validate the inherited interface on Ubuntu with X11 and Wayland.
+1. Validate the inherited interface on Ubuntu with X11 and Wayland, and on Windows.
 2. Refine onboarding around GitGator's orange gator identity.
 3. Port Linux packaging and test a reproducible install.
 4. Design opt-in AI assistance with clear controls over submitted repository data.

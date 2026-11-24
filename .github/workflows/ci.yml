@@ -1,4 +1,4 @@
-name: Ubuntu build
+name: Build
 on:
   push:
     branches: [main]
@@ -8,7 +8,8 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  ubuntu:
+    name: Ubuntu
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -19,3 +20,24 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore GitGator.slnx
       - run: dotnet build GitGator.slnx -c Release -p:DisableAOT=true --no-restore
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore GitGator.slnx
+      - run: dotnet build GitGator.slnx -c Release -p:DisableAOT=true --no-restore
+      - name: Package win-x64
+        shell: pwsh
+        run: ./build/scripts/package.win.ps1 -Runtime win-x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gitgator.win-x64
+          path: build/gitgator_*.zip
+          retention-days: 14

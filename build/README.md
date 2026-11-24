@@ -27,8 +27,9 @@ DisableAOT=true. It additionally requires clang and zlib1g-dev on Ubuntu.
 A successful managed build does not validate AOT or a distributable package.
 
 `packaging/linux/io.github.Deftr0y.GitGator.desktop` assumes `GitGator` is on PATH.
-It is a template, not installed by these commands. Original scripts under
-build/scripts and resources target SourceGit and must be ported before use.
+It is a template, not installed by these commands. `build/scripts/package.win.ps1` is ported (see the main README's Windows
+section); the other scripts under build/scripts and resources still target
+SourceGit and must be ported before use.
 Original release workflows are archived in docs/upstream/workflows and are inert.
 
 ## Local desktop entry and icon

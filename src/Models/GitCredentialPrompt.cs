@@ -122,13 +122,29 @@ namespace SourceGit.Models
 
         private static string GetStashFile(string host, string username)
         {
-            var dir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+            var dir = GetStashDirectory();
+            if (dir == null)
                 return null;
 
             var key = Encoding.UTF8.GetBytes($"{host.ToLowerInvariant()}\n{username}");
             var name = Convert.ToHexString(SHA256.HashData(key))[..24].ToLowerInvariant();
             return Path.Combine(dir, $"gitgator-askpass-{name}");
+        }
+
+        /// <summary>
+        ///     A directory only the current user can read. Linux uses XDG_RUNTIME_DIR (never the shared /tmp).
+        ///     On Windows the temp folder lives under %LOCALAPPDATA% and is private to the user, and on
+        ///     macOS TMPDIR is a per-user folder as well.
+        /// </summary>
+        private static string GetStashDirectory()
+        {
+            string dir;
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+                dir = Path.GetTempPath();
+            else
+                dir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+
+            return !string.IsNullOrEmpty(dir) && Directory.Exists(dir) ? dir : null;
         }
 
         private static readonly TimeSpan StashLifetime = TimeSpan.FromMinutes(2);

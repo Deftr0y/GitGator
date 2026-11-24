@@ -35,6 +35,7 @@ package-lock.json
 
 build/resources/
 build/SourceGit/
+build/GitGator/
 build/SourceGit.app/
 build/*.zip
 build/*.tar.gz
