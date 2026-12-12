@@ -13,6 +13,6 @@ The app icon and orange gator branding are GitGator-specific. Other inherited ar
 and resources retain their original attribution and third-party notices.
 The SourceGit C# namespace is intentionally retained to ease upstream maintenance.
 
-The original README and GitHub workflows are preserved under docs/upstream.
-Archived workflows and build/scripts are upstream references, not GitGator release tooling.
+The original README, GitHub workflows and Linux packaging script are preserved
+under docs/upstream. GitGator packaging instructions are in build/README.md.
 GitGator has no publishing workflow. SourceGit update detection is disabled by default.

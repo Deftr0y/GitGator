@@ -47,7 +47,7 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Merge Multiple Heads");
             Use(log);
 
-            await new Commands.Merge(
+            var succ = await new Commands.Merge(
                 _repo.FullPath,
                 ConvertTargetToMergeSources(),
                 AutoCommit,
@@ -56,7 +56,7 @@ namespace SourceGit.ViewModels
                 .ExecAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private List<string> ConvertTargetToMergeSources()

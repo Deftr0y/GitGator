@@ -21,8 +21,11 @@ namespace SourceGit.Models
         public string Username { get; private init; } = string.Empty;
         public string RawPrompt { get; private init; }
 
-        public bool IsGitHub => Host.Equals("github.com", StringComparison.OrdinalIgnoreCase);
-        public bool IsBitbucket => Host.Equals("bitbucket.org", StringComparison.OrdinalIgnoreCase);
+        public string Authority { get; private init; }
+        private string CredentialPath { get; init; }
+
+        public bool IsGitHub => Scheme == "https" && Authority == "github.com";
+        public bool IsBitbucket => Scheme == "https" && Authority == "bitbucket.org";
 
         /// <summary>Returns null for anything that is not an HTTP(S) username/password prompt (SSH passphrases, for example).</summary>
         public static GitCredentialPrompt Parse(string prompt)
@@ -31,15 +34,17 @@ namespace SourceGit.Models
                 return null;
 
             var match = REG_PROMPT().Match(prompt);
-            if (!match.Success)
+            if (!match.Success || !Uri.TryCreate(match.Groups[2].Value, UriKind.Absolute, out var uri))
                 return null;
 
             return new GitCredentialPrompt()
             {
                 IsUsername = match.Groups[1].Value == "Username",
-                Scheme = match.Groups[2].Value.ToLowerInvariant(),
-                Username = Uri.UnescapeDataString(match.Groups[3].Value),
-                Host = match.Groups[4].Value.ToLowerInvariant(),
+                Scheme = uri.Scheme,
+                Username = Uri.UnescapeDataString(uri.UserInfo),
+                Host = uri.Host,
+                Authority = uri.Authority,
+                CredentialPath = uri.AbsolutePath,
                 RawPrompt = prompt,
             };
         }
@@ -56,7 +61,7 @@ namespace SourceGit.Models
             if (parsed is not { IsPassword: true })
                 return false;
 
-            answer = TakeStashedSecret(parsed.Host, parsed.Username);
+            answer = parsed.TakeStashedSecret();
             if (answer != null)
                 return true;
 
@@ -69,50 +74,67 @@ namespace SourceGit.Models
             return false;
         }
 
-        /// <summary>
-        ///     Git asks for the username and the password in two separate askpass runs. When both are
-        ///     entered in one window, the secret waits here (a 0600 file in the per-user runtime
-        ///     directory) for the password run, which deletes it at once. Unclaimed secrets expire.
-        /// </summary>
-        public static void StashSecret(string host, string username, string secret)
+        // The two askpass invocations share a fresh key inherited from their Git
+        // process. A leftover runtime file alone cannot supply a password.
+        internal const string SessionKey = "GITGATOR_ASKPASS_KEY";
+
+        public void StashSecret(string username, string secret)
         {
+            var bytes = Encoding.UTF8.GetBytes(secret);
             try
             {
-                var file = GetStashFile(host, username);
-                if (file == null)
+                if (!TryGetSession(username, out var file, out var key, out var scope))
                     return;
 
-                var options = new FileStreamOptions()
-                {
-                    Mode = FileMode.Create,
-                    Access = FileAccess.Write,
-                };
-
+                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
                 if (!OperatingSystem.IsWindows())
                     options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
+                using var aes = new AesGcm(key, 16);
+                var nonce = RandomNumberGenerator.GetBytes(12);
+                var tag = new byte[16];
+                var ciphertext = new byte[bytes.Length];
+                aes.Encrypt(nonce, bytes, ciphertext, tag, scope);
+
                 using var stream = new FileStream(file, options);
-                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-                writer.Write(secret);
+                stream.Write(nonce);
+                stream.Write(tag);
+                stream.Write(ciphertext);
             }
             catch
             {
-                // Git will simply ask for the password again.
+                // Git can ask again if temporary storage is unavailable.
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(bytes);
             }
         }
 
-        private static string TakeStashedSecret(string host, string username)
+        private string TakeStashedSecret()
         {
             try
             {
-                var file = GetStashFile(host, username);
-                if (file == null || !File.Exists(file))
+                if (!TryGetSession(Username, out var file, out var key, out var scope) || !File.Exists(file))
                     return null;
 
                 var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(file);
-                var secret = age < StashLifetime ? File.ReadAllText(file) : null;
+                var data = File.ReadAllBytes(file);
                 File.Delete(file);
-                return secret;
+                if (age < TimeSpan.Zero || age >= StashLifetime || data.Length < 28)
+                    return null;
+
+                using var aes = new AesGcm(key, 16);
+                var bytes = new byte[data.Length - 28];
+                try
+                {
+                    aes.Decrypt(data.AsSpan(0, 12), data.AsSpan(28), data.AsSpan(12, 16), bytes, scope);
+                    return Encoding.UTF8.GetString(bytes);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(bytes);
+                }
             }
             catch
             {
@@ -120,15 +142,21 @@ namespace SourceGit.Models
             }
         }
 
-        private static string GetStashFile(string host, string username)
+        private bool TryGetSession(string username, out string file, out byte[] key, out byte[] scope)
         {
+            file = null;
+            key = null;
+            scope = null;
             var dir = GetStashDirectory();
-            if (dir == null)
-                return null;
+            var session = Environment.GetEnvironmentVariable(SessionKey);
+            if (dir == null || session is not { Length: 64 } || !AesGcm.IsSupported)
+                return false;
 
-            var key = Encoding.UTF8.GetBytes($"{host.ToLowerInvariant()}\n{username}");
-            var name = Convert.ToHexString(SHA256.HashData(key))[..24].ToLowerInvariant();
-            return Path.Combine(dir, $"gitgator-askpass-{name}");
+            key = Convert.FromHexString(session);
+            scope = Encoding.UTF8.GetBytes($"{Scheme}://{Authority}{CredentialPath}\n{username}");
+            var name = Convert.ToHexString(HMACSHA256.HashData(key, scope))[..24];
+            file = Path.Combine(dir, $"gitgator-askpass-{name}");
+            return true;
         }
 
         /// <summary>
@@ -149,7 +177,7 @@ namespace SourceGit.Models
 
         private static readonly TimeSpan StashLifetime = TimeSpan.FromMinutes(2);
 
-        [GeneratedRegex(@"^(Username|Password) for '(https?)://(?:([^@'/]*)@)?([^/:']+)(?::\d+)?[/']")]
+        [GeneratedRegex(@"^(Username|Password) for '(https?://[^'\\\s]+)':?\s*\z")]
         private static partial Regex REG_PROMPT();
     }
 }

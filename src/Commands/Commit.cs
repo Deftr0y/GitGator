@@ -6,7 +6,7 @@ namespace SourceGit.Commands
 {
     public class Commit : Command
     {
-        public Commit(string repo, string message, bool signOff, bool noVerify, bool amend, bool resetAuthor)
+        public Commit(string repo, string message, bool signOff, bool noVerify, bool amend, bool resetAuthor, bool allowEmpty)
         {
             _tmpFile = Path.GetTempFileName();
             _message = message;
@@ -15,7 +15,10 @@ namespace SourceGit.Commands
             Context = repo;
 
             var builder = new StringBuilder();
-            builder.Append("commit --allow-empty --file=");
+            builder.Append("commit ");
+            if (allowEmpty)
+                builder.Append("--allow-empty ");
+            builder.Append("--file=");
             builder.Append(_tmpFile.Quoted());
             builder.Append(' ');
 
@@ -41,13 +44,16 @@ namespace SourceGit.Commands
             try
             {
                 await File.WriteAllTextAsync(_tmpFile, _message).ConfigureAwait(false);
-                var succ = await ExecAsync().ConfigureAwait(false);
-                File.Delete(_tmpFile);
-                return succ;
+                return await ExecAsync().ConfigureAwait(false);
             }
-            catch
+            catch (IOException e)
             {
+                RaiseException(e.Message);
                 return false;
+            }
+            finally
+            {
+                File.Delete(_tmpFile);
             }
         }
 

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels
@@ -59,6 +58,8 @@ namespace SourceGit.ViewModels
 
             var mode = (DealWithChangesAfterStashing)ChangesAfterStashing;
             var keepIndex = mode == DealWithChangesAfterStashing.KeepIndex;
+            var tip = new Commands.QueryRevisionByRefName(_repo.FullPath, "refs/stash");
+            var before = mode == DealWithChangesAfterStashing.KeepAll ? await tip.GetResultAsync() : null;
             bool succ;
 
             if (_changes == null)
@@ -76,6 +77,12 @@ namespace SourceGit.ViewModels
                         var all = await new Commands.QueryLocalChanges(_repo.FullPath, false)
                             .Use(log)
                             .GetResultAsync();
+
+                        if (all == null)
+                        {
+                            log.Complete();
+                            return false;
+                        }
 
                         var staged = new List<Models.Change>();
                         foreach (var c in all)
@@ -100,9 +107,11 @@ namespace SourceGit.ViewModels
             }
 
             if (mode == DealWithChangesAfterStashing.KeepAll && succ)
-                succ = await new Commands.Stash(_repo.FullPath)
-                    .Use(log)
-                    .ApplyAsync("stash@{0}", true);
+            {
+                var after = await tip.GetResultAsync();
+                if (after != null && after != before)
+                    succ = await new Commands.Stash(_repo.FullPath).Use(log).ApplyAsync(after, true);
+            }
 
             log.Complete();
             _repo.MarkWorkingCopyDirtyManually();
@@ -113,7 +122,7 @@ namespace SourceGit.ViewModels
         private async Task<bool> StashWithChangesAsync(List<Models.Change> changes, bool keepIndex, CommandLog log)
         {
             if (changes.Count == 0)
-                return true;
+                return false;
 
             var succ = false;
             if (Native.OS.GitVersion >= Models.GitVersions.STASH_PUSH_WITH_PATHSPECFILE)
@@ -122,13 +131,10 @@ namespace SourceGit.ViewModels
                 foreach (var c in changes)
                     paths.Add(c.Path);
 
-                var pathSpecFile = Path.GetTempFileName();
-                await File.WriteAllLinesAsync(pathSpecFile, paths);
                 succ = await new Commands.Stash(_repo.FullPath)
                     .Use(log)
-                    .PushAsync(Message, pathSpecFile, keepIndex)
+                    .PushAsync(Message, paths, keepIndex)
                     .ConfigureAwait(false);
-                File.Delete(pathSpecFile);
             }
             else
             {

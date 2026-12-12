@@ -118,7 +118,7 @@ namespace SourceGit.ViewModels
             _completion.TrySetResult(succeeded);
         }
 
-        private readonly TaskCompletionSource<bool> _completion = new();
+        private readonly TaskCompletionSource<bool> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private JobState _state = JobState.Queued;
         private string _detail = string.Empty;
         private string _waitingFor = string.Empty;
@@ -170,7 +170,7 @@ namespace SourceGit.ViewModels
 
         public void Cancel(BackgroundJob job)
         {
-            if (job == null)
+            if (job == null || !Jobs.Contains(job) || job.CancelRequested)
                 return;
 
             if (job.State == JobState.Queued)
@@ -214,6 +214,32 @@ namespace SourceGit.ViewModels
         // Starts every waiting job whose needs are free, without letting it overtake an earlier job that needs the same thing.
         private void Pump()
         {
+            // A delegate may complete synchronously or enqueue another job.
+            // Recompute blockers after this pass instead of recursively starting jobs.
+            if (_pumping)
+            {
+                _pumpAgain = true;
+                return;
+            }
+
+            _pumping = true;
+            try
+            {
+                do
+                {
+                    _pumpAgain = false;
+                    StartReadyJobs();
+                    Refresh();
+                } while (_pumpAgain);
+            }
+            finally
+            {
+                _pumping = false;
+            }
+        }
+
+        private void StartReadyJobs()
+        {
             var blocked = JobNeeds.None;
             foreach (var job in Jobs)
             {
@@ -231,10 +257,9 @@ namespace SourceGit.ViewModels
                 else
                     job.WaitingFor = FindBlocker(job);
 
-                blocked |= job.Needs;
+                if (job.IsActive)
+                    blocked |= job.Needs;
             }
-
-            Refresh();
         }
 
         private string FindBlocker(BackgroundJob waiting)
@@ -336,6 +361,8 @@ namespace SourceGit.ViewModels
                 OnPropertyChanged(nameof(HeadlineStatus));
         }
 
+        private bool _pumping;
+        private bool _pumpAgain;
         private int _runningCount = 0;
         private int _queuedCount = 0;
         private BackgroundJob _headline = null;

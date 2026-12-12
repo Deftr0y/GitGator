@@ -24,30 +24,24 @@ namespace SourceGit.Commands
 
             var status = new Models.RepositoryStatus();
             var lines = rs.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-            var count = lines.Length;
-            if (count < 2)
-                return null;
-
-            var sha1 = lines[0].Substring(13).Trim(); // Remove "# branch.oid " prefix
-            var head = lines[1].Substring(14).Trim(); // Remove "# branch.head " prefix
-
-            if (head.Equals("(detached)", StringComparison.Ordinal))
-                status.CurrentBranch = sha1.Length > 10 ? $"({sha1.Substring(0, 10)})" : "-";
-            else
-                status.CurrentBranch = head;
-
-            if (count >= 4)
+            string oid = null;
+            string head = null;
+            foreach (var line in lines)
             {
-                var changesCount = count - 3;
-                if (lines[3].StartsWith("# branch.ab ", StringComparison.Ordinal))
-                {
-                    ParseTrackStatus(status, lines[3].Substring(12).Trim());
-                    changesCount--;
-                }
-
-                status.LocalChanges = changesCount;
+                if (line.StartsWith("# branch.oid ", StringComparison.Ordinal))
+                    oid = line[13..];
+                else if (line.StartsWith("# branch.head ", StringComparison.Ordinal))
+                    head = line[14..];
+                else if (line.StartsWith("# branch.ab ", StringComparison.Ordinal))
+                    ParseTrackStatus(status, line[12..]);
+                else if (!line.StartsWith('#'))
+                    status.LocalChanges++;
             }
 
+            if (head == null || oid == null)
+                return null;
+
+            status.CurrentBranch = head == "(detached)" ? $"({oid[..Math.Min(10, oid.Length)]})" : head;
             return status;
         }
 

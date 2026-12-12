@@ -123,7 +123,7 @@ namespace SourceGit.ViewModels
                 _repo.NavigateToCommit(head, true);
             }
 
-            return true;
+            return succ;
         }
 
         private Models.MergeMode AutoSelectMergeMode()

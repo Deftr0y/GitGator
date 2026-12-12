@@ -31,12 +31,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog($"Revert '{Target.SHA}'");
             Use(log);
 
-            await new Commands.Revert(_repo.FullPath, Target.SHA, AutoCommit)
+            var succ = await new Commands.Revert(_repo.FullPath, Target.SHA, AutoCommit)
                 .Use(log)
                 .ExecAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

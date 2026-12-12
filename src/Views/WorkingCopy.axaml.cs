@@ -418,7 +418,9 @@ namespace SourceGit.Views
                 if (vm.Unstaged.Count == 0)
                     return;
 
-                await vm.StageChangesAsync(vm.Unstaged, null);
+                if (!await vm.StageChangesAsync(vm.Unstaged, null))
+                    return;
+
                 for (var i = 0; i < 50 && vm.Staged.Count == 0; i++)
                     await Task.Delay(100);
 

@@ -6,7 +6,8 @@
         {
             WorkingDirectory = repo;
             Context = repo;
-            Args = "gc --prune=now";
+            // Respect the repository’s configured grace period for unreachable objects.
+            Args = "gc";
         }
     }
 }

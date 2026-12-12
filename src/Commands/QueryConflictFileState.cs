@@ -12,7 +12,7 @@ namespace SourceGit.Commands
 
             WorkingDirectory = repo;
             Context = repo;
-            Args = $"diff --no-color --no-ext-diff --no-textconv --full-index --patch {opt}";
+            Args = $"--literal-pathspecs diff --no-color --no-ext-diff --no-textconv --full-index --patch {opt}";
         }
 
         public async Task<Models.ConflictFileState> GetResultAsync()
@@ -20,8 +20,7 @@ namespace SourceGit.Commands
             try
             {
                 using var proc = new Process();
-                proc.StartInfo = CreateGitStartInfo(true);
-                proc.Start();
+                using var registration = StartRead(proc);
 
                 var isBinary = false;
                 var tokenCount = 0;
@@ -41,6 +40,8 @@ namespace SourceGit.Commands
 
                 await proc.WaitForExitAsync().ConfigureAwait(false);
 
+                if (proc.ExitCode != 0)
+                    return Models.ConflictFileState.Unknown;
                 if (isBinary)
                     return Models.ConflictFileState.UnmergedBinary;
 

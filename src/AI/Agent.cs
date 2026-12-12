@@ -14,7 +14,8 @@ namespace SourceGit.AI
             _service = service;
         }
 
-        public async Task GenerateCommitMessageAsync(string repo, string currentBranch, string changeList, string amendParent, Action<string> onUpdate, CancellationToken cancellation)
+        public async Task GenerateCommitMessageAsync(string repo, string currentBranch, string changeList, IReadOnlyDictionary<string, string> paths,
+            string amendParent, Action<string> onUpdate, CancellationToken cancellation)
         {
             var chatClient = _service.GetChatClient();
             if (chatClient == null)
@@ -32,7 +33,6 @@ namespace SourceGit.AI
                 .AppendLine("- Read all given changed files before generating. Only binary files (such as images, audios ...) can be skipped.")
                 .AppendLine("- Output the conventional commit message (with detail changes in list) directly. Do not explain your output nor introduce your answer.")
                 .AppendLine(_service.AdditionalPrompt)
-                .Append("Repository path: ").AppendLine(repo.Quoted())
                 .Append("Current branch: ").AppendLine(currentBranch.Quoted())
                 .AppendLine("Changed files ('A' means added, 'M' means modified, 'D' means deleted, 'T' means type changed, 'R' means renamed, 'C' means copied): ")
                 .Append(changeList);
@@ -76,9 +76,12 @@ namespace SourceGit.AI
                                 onUpdate.Invoke("[No content was generated.]");
                             }
 
-                            onUpdate.Invoke(string.Empty);
-                            onUpdate.Invoke("# Token Usage");
-                            onUpdate.Invoke($"Total: {completion.Usage.TotalTokenCount}. Input: {completion.Usage.InputTokenCount}. Output: {completion.Usage.OutputTokenCount}");
+                            if (completion.Usage is { } usage)
+                            {
+                                onUpdate.Invoke(string.Empty);
+                                onUpdate.Invoke("# Token Usage");
+                                onUpdate.Invoke($"Total: {usage.TotalTokenCount}. Input: {usage.InputTokenCount}. Output: {usage.OutputTokenCount}");
+                            }
                         }
                         break;
                     case ChatFinishReason.Length:
@@ -100,7 +103,7 @@ namespace SourceGit.AI
 
                             foreach (var call in completion.ToolCalls)
                             {
-                                var result = await ChatTools.ProcessAsync(call, repo, amendParent, onUpdate);
+                                var result = await ChatTools.ProcessAsync(call, repo, paths, amendParent, onUpdate, cancellation);
                                 messages.Add(result);
                             }
 

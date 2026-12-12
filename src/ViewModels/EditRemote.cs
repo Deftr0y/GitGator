@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -116,30 +117,37 @@ namespace SourceGit.ViewModels
             if (_remote.Name != _name)
             {
                 var succ = await new Commands.Remote(_repo.FullPath).RenameAsync(_remote.Name, _name);
-                if (succ)
-                    _remote.Name = _name;
+                if (!succ)
+                    return false;
+                _remote.Name = _name;
             }
 
             if (_remote.URL != _url)
             {
                 var succ = await new Commands.Remote(_repo.FullPath).SetURLAsync(_name, _url, false, false);
-                if (succ)
-                    _remote.URL = _url;
+                if (!succ)
+                    return false;
+                _remote.URL = _url;
             }
 
             if (IsResetPushURLVisible && ResetPushURL)
             {
                 var succ = await new Commands.Remote(_repo.FullPath).SetURLAsync(_name, _remote.PushURL, true, true);
-                if (succ)
-                    _remote.PushURL = null;
+                if (!succ)
+                    return false;
+                _remote.PushURL = null;
             }
 
             // Update SSH key
             {
                 var key = _useSSH ? SSHKey : null;
+                if (string.Equals(key ?? string.Empty, _remote.PrivateSSHKey ?? string.Empty, StringComparison.Ordinal))
+                    return true;
+
                 var succ = await new Commands.Config(_repo.FullPath).SetAsync($"remote.{_name}.sshkey", key);
-                if (succ)
-                    _remote.PrivateSSHKey = key;
+                if (!succ)
+                    return false;
+                _remote.PrivateSSHKey = key;
             }
 
             return true;

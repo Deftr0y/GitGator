@@ -23,6 +23,12 @@ namespace SourceGit
         [STAThread]
         public static void Main(string[] args)
         {
+            if (args is ["--version"] && Environment.GetEnvironmentVariable("SOURCEGIT_LAUNCH_AS_ASKPASS") != "TRUE")
+            {
+                Console.WriteLine($"GitGator {typeof(App).Assembly.GetName().Version?.ToString(3)}");
+                return;
+            }
+
             Native.OS.SetupBasicDirectories();
 
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -59,6 +65,7 @@ namespace SourceGit
             }
             catch (Exception ex)
             {
+                Environment.ExitCode = 1;
                 Native.OS.LogException(ex);
             }
         }

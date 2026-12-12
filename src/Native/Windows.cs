@@ -238,10 +238,8 @@ namespace SourceGit.Native
                 SetConsoleCtrlHandler(IntPtr.Zero, true);
                 try
                 {
-                    if (!GenerateConsoleCtrlEvent(0, 0))
+                    if (!GenerateConsoleCtrlEvent(0, 0) || !proc.WaitForExit(2000))
                         proc.Kill(true);
-
-                    proc.WaitForExit(2000);
                 }
                 finally
                 {

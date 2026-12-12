@@ -39,10 +39,17 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Push Revision");
             Use(log);
 
+            var remote = _repo.Remotes.Find(x => x.Name.Equals(RemoteBranch.Remote, StringComparison.Ordinal));
+            if (remote == null)
+            {
+                _repo.SendNotification($"Remote '{RemoteBranch.Remote}' is no longer configured.", true);
+                log.Complete();
+                return false;
+            }
+
             _cancellation = new CancellationTokenSource();
             var token = _cancellation.Token;
 
-            var remote = _repo.Remotes.Find(x => x.Name.Equals(RemoteBranch.Name, StringComparison.Ordinal));
             var succ = await new Commands.Push(
                 _repo.FullPath,
                 Revision,

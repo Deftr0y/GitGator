@@ -11,24 +11,23 @@ namespace SourceGit.ViewModels
             protected set;
         }
 
-        public async Task ContinueAsync(CommandLog log)
+        public Task<bool> ContinueAsync(CommandLog log)
         {
-            if (_continueCmd != null)
-                await _continueCmd.Use(log).ExecAsync();
+            return _continueCmd?.Use(log).ExecAsync() ?? Task.FromResult(false);
         }
 
-        public async Task SkipAsync(CommandLog log)
+        public Task<bool> SkipAsync(CommandLog log)
         {
-            if (_skipCmd != null)
-                await _skipCmd.Use(log).ExecAsync();
+            return _skipCmd?.Use(log).ExecAsync() ?? Task.FromResult(false);
         }
 
-        public async Task AbortAsync(CommandLog log)
+        public async Task<bool> AbortAsync(CommandLog log)
         {
-            if (_abortCmd != null)
-                await _abortCmd.Use(log).ExecAsync();
+            if (_abortCmd == null || !await _abortCmd.Use(log).ExecAsync())
+                return false;
 
             OnAborted();
+            return true;
         }
 
         protected virtual void OnAborted()
@@ -109,6 +108,8 @@ namespace SourceGit.ViewModels
         public RebaseInProgress(Repository repo)
         {
             _gitDir = repo.GitDir;
+            var apply = Directory.Exists(Path.Combine(_gitDir, "rebase-apply"));
+            StateDirectory = Path.Combine(_gitDir, apply ? "rebase-apply" : "rebase-merge");
             Name = "Rebase";
 
             _continueCmd = new Commands.Command
@@ -131,38 +132,46 @@ namespace SourceGit.ViewModels
                 WorkingDirectory = repo.FullPath,
                 Context = repo.FullPath,
                 Args = "rebase --abort",
-                RaiseError = false,
             };
 
-            HeadName = File.ReadAllText(Path.Combine(repo.GitDir, "rebase-merge", "head-name")).Trim();
+            HeadName = ReadState("head-name");
             if (HeadName.StartsWith("refs/heads/"))
                 HeadName = HeadName.Substring(11);
             else if (HeadName.StartsWith("refs/tags/"))
                 HeadName = HeadName.Substring(10);
 
-            var stoppedSHAPath = Path.Combine(repo.GitDir, "rebase-merge", "stopped-sha");
-            var stoppedSHA = File.Exists(stoppedSHAPath)
-                ? File.ReadAllText(stoppedSHAPath).Trim()
-                : new Commands.QueryRevisionByRefName(repo.FullPath, HeadName).GetResult();
-
+            var stoppedSHA = ReadState(apply ? "original-commit" : "stopped-sha");
+            if (stoppedSHA.Length == 0)
+                stoppedSHA = new Commands.QueryRevisionByRefName(repo.FullPath, "REBASE_HEAD").GetResult();
             if (!string.IsNullOrEmpty(stoppedSHA))
                 StoppedAt = new Commands.QuerySingleCommit(repo.FullPath, stoppedSHA).GetResult() ?? new Models.Commit() { SHA = stoppedSHA };
 
-            var ontoSHA = File.ReadAllText(Path.Combine(repo.GitDir, "rebase-merge", "onto")).Trim();
-            Onto = new Commands.QuerySingleCommit(repo.FullPath, ontoSHA).GetResult() ?? new Models.Commit() { SHA = ontoSHA };
-            BaseName = Onto.GetFriendlyName();
+            var ontoSHA = ReadState("onto");
+            if (ontoSHA.Length > 0)
+            {
+                Onto = new Commands.QuerySingleCommit(repo.FullPath, ontoSHA).GetResult() ?? new Models.Commit() { SHA = ontoSHA };
+                BaseName = Onto.GetFriendlyName();
+            }
+        }
+
+        public string StateDirectory { get; }
+
+        private string ReadState(string name)
+        {
+            try
+            {
+                return File.ReadAllText(Path.Combine(StateDirectory, name)).Trim();
+            }
+            catch (IOException)
+            {
+                // State files can disappear during a refresh or be absent between steps.
+                return string.Empty;
+            }
         }
 
         protected override void OnAborted()
         {
-            var rebaseMergeDir = Path.Combine(_gitDir, "rebase-merge");
-            if (Directory.Exists(rebaseMergeDir))
-                Directory.Delete(rebaseMergeDir, true);
-
-            var rebaseApplyDir = Path.Combine(_gitDir, "rebase-apply");
-            if (Directory.Exists(rebaseApplyDir))
-                Directory.Delete(rebaseApplyDir, true);
-
+            // Git owns the recovery directories. Only remove GitGator's saved plan.
             var jobFile = Path.Combine(_gitDir, "gitgator.interactive_rebase");
             if (File.Exists(jobFile))
                 File.Delete(jobFile);

@@ -15,11 +15,23 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - run: python3 build/scripts/check-resources.py
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore GitGator.slnx
+      - run: dotnet restore GitGator.slnx -p:Configuration=Release -p:DisableAOT=true
       - run: dotnet build GitGator.slnx -c Release -p:DisableAOT=true --no-restore
+      - run: dotnet run --project tests/GitGator.Tests.csproj -c Release -p:DisableAOT=true --no-build
+      - name: Package and check the Linux launcher
+        run: |
+          ./build/scripts/package.linux.sh
+          dpkg-deb -x build/gitgator_*_amd64.deb "$RUNNER_TEMP/gitgator"
+          test "$("$RUNNER_TEMP/gitgator/opt/gitgator/GitGator" --version)" = "GitGator $(cat VERSION)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gitgator.linux-x64
+          path: build/gitgator_*_amd64.deb
+          retention-days: 14
   windows:
     name: Windows
     runs-on: windows-latest
@@ -31,8 +43,9 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore GitGator.slnx
+      - run: dotnet restore GitGator.slnx -p:Configuration=Release -p:DisableAOT=true
       - run: dotnet build GitGator.slnx -c Release -p:DisableAOT=true --no-restore
+      - run: dotnet run --project tests/GitGator.Tests.csproj -c Release -p:DisableAOT=true --no-build
       - name: Package win-x64
         shell: pwsh
         run: ./build/scripts/package.win.ps1 -Runtime win-x64

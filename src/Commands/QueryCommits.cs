@@ -56,8 +56,7 @@ namespace SourceGit.Commands
             try
             {
                 using var proc = new Process();
-                proc.StartInfo = CreateGitStartInfo(true);
-                proc.Start();
+                using var registration = StartRead(proc);
 
                 var findHead = false;
                 while (await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)

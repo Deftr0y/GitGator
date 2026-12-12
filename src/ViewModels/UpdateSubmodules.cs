@@ -93,13 +93,13 @@ namespace SourceGit.ViewModels
             using var lockWatcher = _repo.LockWatcher();
             Use(log);
 
-            await new Commands.Submodule(_repo.FullPath)
+            var succ = await new Commands.Submodule(_repo.FullPath)
                 .Use(log)
                 .UpdateAsync(targets, EnableInit, EnableRecursive, EnableRemote);
 
             log.Complete();
             _repo.MarkSubmodulesDirtyManually();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

@@ -74,9 +74,10 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Cherry-Pick");
             Use(log);
 
+            bool succ;
             if (IsMergeCommit)
             {
-                await new Commands.CherryPick(
+                succ = await new Commands.CherryPick(
                     _repo.FullPath,
                     Targets[0].SHA,
                     !AutoCommit,
@@ -87,7 +88,7 @@ namespace SourceGit.ViewModels
             }
             else
             {
-                await new Commands.CherryPick(
+                succ = await new Commands.CherryPick(
                     _repo.FullPath,
                     string.Join(' ', Targets.ConvertAll(c => c.SHA)),
                     !AutoCommit,
@@ -96,7 +97,7 @@ namespace SourceGit.ViewModels
                     .Use(log)
                     .ExecAsync();
 
-                if (!AutoCommit && Targets.Count > 1)
+                if (succ && !AutoCommit && Targets.Count > 1)
                 {
                     var builder = new StringBuilder();
                     foreach (var t in Targets)
@@ -111,7 +112,7 @@ namespace SourceGit.ViewModels
             }
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

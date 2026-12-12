@@ -37,21 +37,21 @@ namespace SourceGit.ViewModels
             _cancellation = new CancellationTokenSource();
             var token = _cancellation.Token;
 
-            await new Commands.Fetch(_repo.FullPath, _remote, Upstream, Local)
+            var succ = await new Commands.Fetch(_repo.FullPath, _remote, Upstream, Local)
                 .WithCancellation(token)
                 .Use(log)
                 .ExecAsync();
 
             log.Complete();
 
-            if (_repo.SelectedViewIndex == 0 && !token.IsCancellationRequested)
+            if (succ && _repo.SelectedViewIndex == 0 && !token.IsCancellationRequested)
             {
                 var newHead = await new Commands.QueryRevisionByRefName(_repo.FullPath, Local.Name).GetResultAsync();
                 _repo.NavigateToCommit(newHead, true);
             }
 
             _cancellation = null;
-            return true;
+            return succ;
         }
 
         public override void Terminate()

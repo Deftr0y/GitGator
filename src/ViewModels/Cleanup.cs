@@ -17,12 +17,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Cleanup (GC & prune)");
             Use(log);
 
-            await new Commands.GC(_repo.FullPath)
+            var succ = await new Commands.GC(_repo.FullPath)
                 .Use(log)
                 .ExecAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

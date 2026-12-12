@@ -41,12 +41,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Edit Branch Description");
             Use(log);
 
-            await new Commands.Config(_repo.FullPath)
+            var succ = await new Commands.Config(_repo.FullPath)
                 .Use(log)
                 .SetAsync($"branch.{Target.Name}.description", trimmed);
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo;

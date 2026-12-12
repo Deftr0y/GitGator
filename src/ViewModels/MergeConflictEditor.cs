@@ -200,13 +200,11 @@ namespace SourceGit.ViewModels
                 await File.WriteAllTextAsync(fullPath, builder.ToString());
 
                 // Stage the file
-                var pathSpecFile = Path.GetTempFileName();
-                await File.WriteAllTextAsync(pathSpecFile, _filePath);
-                await new Commands.Add(_repo.FullPath, pathSpecFile).ExecAsync();
-                File.Delete(pathSpecFile);
-
+                var staged = await new Commands.Add(_repo.FullPath, [_filePath]).ExecAsync();
                 _repo.MarkWorkingCopyDirtyManually();
-                return true;
+                if (!staged)
+                    Error = "The file was saved but Git could not stage it.";
+                return staged;
             }
             catch (Exception ex)
             {

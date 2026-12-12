@@ -27,12 +27,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("LFS Push");
             Use(log);
 
-            await new Commands.LFS(_repo.FullPath)
+            var succ = await new Commands.LFS(_repo.FullPath)
                 .Use(log)
                 .PushAsync(SelectedRemote.Name);
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

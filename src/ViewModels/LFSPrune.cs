@@ -17,12 +17,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("LFS Prune");
             Use(log);
 
-            await new Commands.LFS(_repo.FullPath)
+            var succ = await new Commands.LFS(_repo.FullPath)
                 .Use(log)
                 .PruneAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

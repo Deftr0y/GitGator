@@ -1,64 +1,35 @@
 ﻿using System;
-using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace SourceGit.Commands
 {
     public static class QueryFileContent
     {
-        public static async Task<Stream> RunAsync(string repo, string revision, string file)
+        public static Task<Stream> RunAsync(string repo, string revision, string file)
         {
-            var starter = new ProcessStartInfo();
-            starter.WorkingDirectory = repo;
-            starter.FileName = Native.OS.GitExecutable;
-            starter.Arguments = $"show {revision}:{file.Quoted()}";
-            starter.UseShellExecute = false;
-            starter.CreateNoWindow = true;
-            starter.WindowStyle = ProcessWindowStyle.Hidden;
-            starter.RedirectStandardOutput = true;
-
-            var stream = new MemoryStream();
-            try
-            {
-                using var proc = Process.Start(starter)!;
-                await proc.StandardOutput.BaseStream.CopyToAsync(stream).ConfigureAwait(false);
-                await proc.WaitForExitAsync().ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                Models.Notification.Send(repo, $"Failed to query file content: {e}", true);
-            }
-
-            stream.Position = 0;
-            return stream;
+            return ReadAsync(repo, $"cat-file blob {revision}:{file.Quoted()}");
         }
 
         public static async Task<Stream> FromLFSAsync(string repo, string oid, long size)
         {
-            var starter = new ProcessStartInfo();
-            starter.WorkingDirectory = repo;
-            starter.FileName = Native.OS.GitExecutable;
-            starter.Arguments = "lfs smudge";
-            starter.UseShellExecute = false;
-            starter.CreateNoWindow = true;
-            starter.WindowStyle = ProcessWindowStyle.Hidden;
-            starter.RedirectStandardInput = true;
-            starter.RedirectStandardOutput = true;
+            var pointer = $"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n";
+            using var input = new MemoryStream(Encoding.UTF8.GetBytes(pointer));
+            return await ReadAsync(repo, "lfs smudge", input).ConfigureAwait(false);
+        }
 
+        private static async Task<Stream> ReadAsync(string repo, string args, Stream input = null)
+        {
             var stream = new MemoryStream();
             try
             {
-                using var proc = Process.Start(starter)!;
-                await proc.StandardInput.WriteLineAsync("version https://git-lfs.github.com/spec/v1").ConfigureAwait(false);
-                await proc.StandardInput.WriteLineAsync($"oid sha256:{oid}").ConfigureAwait(false);
-                await proc.StandardInput.WriteLineAsync($"size {size}").ConfigureAwait(false);
-                await proc.StandardOutput.BaseStream.CopyToAsync(stream).ConfigureAwait(false);
-                await proc.WaitForExitAsync().ConfigureAwait(false);
+                await GitOutput.CopyAsync(repo, args, stream, input).ConfigureAwait(false);
             }
             catch (Exception e)
             {
-                Models.Notification.Send(repo, $"Failed to query file content: {e}", true);
+                stream.SetLength(0);
+                Models.Notification.Send(repo, $"Failed to query file content: {e.Message}", true);
             }
 
             stream.Position = 0;

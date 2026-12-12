@@ -76,12 +76,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Rebase");
             Use(log);
 
-            await new Commands.Rebase(_repo.FullPath, _revision, AutoStash, NoVerify)
+            var succ = await new Commands.Rebase(_repo.FullPath, _revision, AutoStash, NoVerify)
                 .Use(log)
                 .ExecAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private void Test()

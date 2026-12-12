@@ -168,12 +168,26 @@ namespace SourceGit.Native
             if (ex == null)
                 return;
 
+            try
+            {
+                WriteCrashLog(ex);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // A full disk or read-only cache must not interrupt queue cleanup.
+                Debug.WriteLine(error);
+            }
+        }
+
+        private static void WriteCrashLog(Exception ex)
+        {
             var crashDir = Path.Combine(BasicDirectories.CacheDir, "crashes");
             if (!Directory.Exists(crashDir))
                 Directory.CreateDirectory(crashDir);
 
-            var time = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+            var time = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fffffff");
             var file = Path.Combine(crashDir, $"{time}.log");
+            using var process = Process.GetCurrentProcess();
             using var writer = new StreamWriter(file);
             writer.WriteLine($"Crash::: {ex.GetType().FullName}: {ex.Message}");
             writer.WriteLine();
@@ -183,9 +197,9 @@ namespace SourceGit.Native
             writer.WriteLine($"Framework: {AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName}");
             writer.WriteLine($"Source: {ex.Source}");
             writer.WriteLine($"Thread Name: {Thread.CurrentThread.Name ?? "Unnamed"}");
-            writer.WriteLine($"App Start Time: {Process.GetCurrentProcess().StartTime}");
+            writer.WriteLine($"App Start Time: {process.StartTime}");
             writer.WriteLine($"Exception Time: {DateTime.Now}");
-            writer.WriteLine($"Memory Usage: {Process.GetCurrentProcess().PrivateMemorySize64 / 1024 / 1024} MB");
+            writer.WriteLine($"Memory Usage: {process.PrivateMemorySize64 / 1024 / 1024} MB");
             writer.WriteLine("----------------------------");
             writer.WriteLine();
             writer.WriteLine(ex);
@@ -205,7 +219,7 @@ namespace SourceGit.Native
         public static void SetShellOrTerminal(Models.ShellOrTerminal shell)
         {
             ShellOrTerminal = shell != null ? _backend.FindTerminal(shell) : string.Empty;
-            ShellOrTerminalArgs = shell.Args;
+            ShellOrTerminalArgs = shell?.Args ?? string.Empty;
         }
 
         public static Models.DiffMergeTool GetDiffMergeTool(bool onlyDiff)
@@ -306,9 +320,14 @@ namespace SourceGit.Native
                 return path;
 
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var prefixLen = home.EndsWith('/') ? home.Length - 1 : home.Length;
-            if (path.StartsWith(home, StringComparison.Ordinal))
-                return $"~{path.AsSpan(prefixLen)}";
+            if (!string.IsNullOrEmpty(home))
+            {
+                home = home.TrimEnd('/');
+                if (path == home)
+                    return "~";
+                if (path.StartsWith(home + "/", StringComparison.Ordinal))
+                    return $"~{path.AsSpan(home.Length)}";
+            }
 
             return path;
         }
@@ -351,6 +370,7 @@ namespace SourceGit.Native
             try
             {
                 using var proc = Process.Start(start)!;
+                proc.BeginErrorReadLine();
                 var rs = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
                 if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(rs))
@@ -394,6 +414,7 @@ namespace SourceGit.Native
             try
             {
                 using var proc = Process.Start(start)!;
+                proc.BeginErrorReadLine();
                 var rs = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit();
                 if (proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(rs))

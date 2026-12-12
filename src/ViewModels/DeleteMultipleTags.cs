@@ -30,17 +30,19 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Delete Multiple Tags");
             Use(log);
 
+            var succ = true;
             foreach (var tag in Tags)
             {
-                var succ = await new Commands.Tag(_repo.FullPath, tag.Name)
-                .Use(log)
-                .DeleteAsync();
+                var deleted = await new Commands.Tag(_repo.FullPath, tag.Name)
+                    .Use(log)
+                    .DeleteAsync();
+                succ &= deleted;
 
-                if (succ && DeleteFromRemote && _repo.Remotes is { Count: > 0 } remotes)
+                if (deleted && DeleteFromRemote && _repo.Remotes is { Count: > 0 } remotes)
                 {
                     var fullname = $"refs/tags/{tag.Name}";
                     foreach (var r in remotes)
-                        await new Commands.Push(_repo.FullPath, r, fullname, true)
+                        succ &= await new Commands.Push(_repo.FullPath, r, fullname, true)
                             .Use(log)
                             .ExecAsync();
                 }
@@ -48,7 +50,7 @@ namespace SourceGit.ViewModels
 
             log.Complete();
             _repo.MarkTagsDirtyManually();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo;

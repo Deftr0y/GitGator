@@ -17,13 +17,13 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Clear Stashes");
             Use(log);
 
-            await new Commands.Stash(_repo.FullPath)
+            var succ = await new Commands.Stash(_repo.FullPath)
                 .Use(log)
                 .ClearAsync();
 
             log.Complete();
             _repo.MarkStashesDirtyManually();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

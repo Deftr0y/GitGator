@@ -20,8 +20,7 @@ namespace SourceGit.Commands
             try
             {
                 using var proc = new Process();
-                proc.StartInfo = CreateGitStartInfo(true);
-                proc.Start();
+                using var registration = StartRead(proc);
 
                 while (await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { Length: > 8 } line)
                     outs.Add(line);

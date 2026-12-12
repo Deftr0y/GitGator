@@ -11,12 +11,26 @@ namespace SourceGit
     {
         public static string Quoted(this string value)
         {
-            return $"\"{Escaped(value)}\"";
-        }
+            // ProcessStartInfo.Arguments treats backslashes before a quote
+            // (including the closing quote) as escapes. Preserve them in pairs.
+            if (!value.Contains('\\'))
+                return $"\"{value.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
 
-        public static string Escaped(this string value)
-        {
-            return value.Replace("\"", "\\\"", StringComparison.Ordinal);
+            var result = new StringBuilder(value.Length + 2).Append('"');
+            var slashes = 0;
+            foreach (var c in value)
+            {
+                if (c == '\\')
+                {
+                    slashes++;
+                    continue;
+                }
+
+                result.Append('\\', c == '"' ? slashes * 2 + 1 : slashes).Append(c);
+                slashes = 0;
+            }
+
+            return result.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         public static string EscapeForBRE(this string value)

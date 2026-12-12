@@ -1,88 +1,51 @@
 #!/usr/bin/env bash
-
-set -e
-set -o
-set -u
-set pipefail
-
-# ICU versions to support (Debian has no virtual package, must list all)
-# Format: space-separated version numbers
-ICU_VERSIONS="78 77 76 74 72 71 70 69 68 67 66 65 63"
-
-arch=
-appimage_arch=
-target=
-case "$RUNTIME" in
-    linux-x64)
-        arch=amd64
-        appimage_arch=x86_64
-        target=x86_64;;
-    linux-arm64)
-        arch=arm64
-        appimage_arch=arm_aarch64
-        target=aarch64;;
-    *)
-        echo "Unknown runtime $RUNTIME"
-        exit 1;;
-esac
-
-APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-
-cd build
-
-if [[ ! -f "appimagetool" ]]; then
-    curl -o appimagetool -L "$APPIMAGETOOL_URL"
-    chmod +x appimagetool
+# Build a framework-dependent GitGator Debian package without changing the host.
+set -euo pipefail
+umask 022
+cd "$(dirname "$0")/../.."
+version=$(tr -d '\r\n' < VERSION)
+if [[ ! $version =~ ^[0-9]+(\.[0-9]+){2}$ ]]; then
+    echo "Invalid VERSION" >&2
+    exit 1
 fi
 
-rm -f SourceGit/*.dbg
-rm -f SourceGit/*.pdb
+case "${RUNTIME:-$(uname -m)}" in
+    x86_64|linux-x64) runtime=linux-x64; arch=amd64 ;;
+    aarch64|linux-arm64) runtime=linux-arm64; arch=arm64 ;;
+    *) echo "Set RUNTIME to linux-x64 or linux-arm64" >&2; exit 1 ;;
+esac
 
-mkdir -p SourceGit.AppDir/opt
-mkdir -p SourceGit.AppDir/usr/share/metainfo
-mkdir -p SourceGit.AppDir/usr/share/applications
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+root=$stage/package
+app=$root/opt/gitgator
+id=io.github.Deftr0y.GitGator
+output="build/gitgator_${version}_${arch}.deb"
 
-cp -r SourceGit SourceGit.AppDir/opt/sourcegit
-desktop-file-install resources/_common/applications/sourcegit.desktop --dir SourceGit.AppDir/usr/share/applications \
-    --set-icon com.sourcegit_scm.SourceGit --set-key=Exec --set-value=AppRun
-mv SourceGit.AppDir/usr/share/applications/{sourcegit,com.sourcegit_scm.SourceGit}.desktop
-cp resources/_common/icons/sourcegit.png SourceGit.AppDir/com.sourcegit_scm.SourceGit.png
-ln -rsf SourceGit.AppDir/opt/sourcegit/sourcegit SourceGit.AppDir/AppRun
-ln -rsf SourceGit.AppDir/usr/share/applications/com.sourcegit_scm.SourceGit.desktop SourceGit.AppDir
-cp resources/appimage/sourcegit.appdata.xml SourceGit.AppDir/usr/share/metainfo/com.sourcegit_scm.SourceGit.appdata.xml
+dotnet publish src/GitGator.csproj -m:1 -c Release -r "$runtime" --self-contained false \
+    -p:DisableAOT=true -p:DebugType=None -o "$app"
 
-ARCH="$appimage_arch" ./appimagetool -v \
-    -u "gh-releases-zsync|sourcegit-scm|sourcegit|latest|sourcegit-*.linux.$arch.AppImage.zsync" \
-    SourceGit.AppDir "sourcegit-$VERSION.linux.$arch.AppImage"
+find "$app" -type f -exec chmod 0644 {} +
+chmod 0755 "$app/GitGator"
+install -d "$root/DEBIAN" "$root/usr/bin"
+ln -s /opt/gitgator/GitGator "$root/usr/bin/GitGator"
+install -Dm644 "packaging/linux/$id.desktop" "$root/usr/share/applications/$id.desktop"
+install -Dm644 packaging/linux/gitgator.png "$root/usr/share/icons/hicolor/512x512/apps/$id.png"
+install -Dm644 branding/gitgator.svg "$root/usr/share/icons/hicolor/scalable/apps/$id.svg"
+install -Dm644 LICENSE "$root/usr/share/doc/gitgator/copyright"
 
-mkdir -p resources/deb/opt/sourcegit/
-mkdir -p resources/deb/usr/bin
-mkdir -p resources/deb/usr/share/applications
-mkdir -p resources/deb/usr/share/icons
-cp -f SourceGit/* resources/deb/opt/sourcegit
-ln -rsf resources/deb/opt/sourcegit/sourcegit resources/deb/usr/bin
-cp -r resources/_common/applications resources/deb/usr/share
-cp -r resources/_common/icons resources/deb/usr/share
+cat > "$root/DEBIAN/control" <<EOF
+Package: gitgator
+Version: $version
+Architecture: $arch
+Section: devel
+Priority: optional
+Maintainer: GitGator contributors
+Installed-Size: $(du -sk "$root" | cut -f1)
+Depends: git (>= 1:2.25.1), dotnet-runtime-10.0, libx11-6, libice6, libsm6, libfontconfig1, xdg-utils, util-linux
+Description: GitGator graphical Git client
+EOF
 
-# Calculate installed size in KB
-installed_size=$(du -sk resources/deb | cut -f1)
-
-# Generate ICU dependencies string for Debian
-# Debian lacks libicu virtual package, must list all versions with OR operator
-icu_deps="libicu"
-for v in $ICU_VERSIONS; do
-    icu_deps="$icu_deps | libicu$v"
-done
-
-# Update the control file (replace placeholder, not whole Depends line)
-sed -i -e "s/^Version:.*/Version: $VERSION/" \
-    -e "s/^Architecture:.*/Architecture: $arch/" \
-    -e "s/^Installed-Size:.*/Installed-Size: $installed_size/" \
-    -e "s/@ICU_DEPS@/$icu_deps/" \
-    resources/deb/DEBIAN/control
-
-# Build deb package with gzip compression
-dpkg-deb -Zgzip --root-owner-group --build resources/deb "sourcegit_$VERSION-1_$arch.deb"
-
-rpmbuild -bb --target="$target" resources/rpm/SPECS/build.spec --define "_topdir $(pwd)/resources/rpm" --define "_version $VERSION"
-mv "resources/rpm/RPMS/$target/sourcegit-$VERSION-1.$target.rpm" ./
+dpkg-deb --root-owner-group -Zgzip --build "$root" "$stage/result.deb"
+mv "$stage/result.deb" "$output"
+echo "Packaged $output"

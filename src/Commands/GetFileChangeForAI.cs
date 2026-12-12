@@ -12,7 +12,7 @@ namespace SourceGit.Commands
             Context = repo;
 
             var builder = new StringBuilder();
-            builder.Append("diff --no-color --no-ext-diff --diff-algorithm=minimal --cached ");
+            builder.Append("--literal-pathspecs diff --no-color --no-ext-diff --no-textconv --diff-algorithm=minimal --cached ");
             if (!string.IsNullOrEmpty(amendParent))
                 builder.Append(amendParent).Append(' ');
             builder.Append("-- ");

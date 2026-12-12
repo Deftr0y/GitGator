@@ -56,6 +56,10 @@
 		<Project Path="depends/AvaloniaEdit/src/AvaloniaEdit.TextMate/AvaloniaEdit.TextMate.csproj" />
 	</Folder>
 
+	<Folder Name="/tests/">
+		<Project Path="tests/GitGator.Tests.csproj" />
+	</Folder>
+
 	<Folder Name="/src/">
 		<Project Path="src/GitGator.csproj" />
 	</Folder>

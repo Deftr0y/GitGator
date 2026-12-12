@@ -18,7 +18,10 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "VERSION") -Raw).Trim() }
 
 $out = Join-Path $root "build\GitGator"
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+if (Test-Path -LiteralPath (Join-Path $out "data")) {
+    throw "Portable data found in $out. Move the portable installation before packaging."
+}
+if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 
 $publishArgs = @(
     "publish", (Join-Path $root "src\GitGator.csproj"),

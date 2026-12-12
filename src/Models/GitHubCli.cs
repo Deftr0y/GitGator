@@ -95,7 +95,7 @@ namespace SourceGit.Models
             if (gh == null)
                 return null;
 
-            var rs = await RunAsync(gh, ["api", "user", "--jq", "[.login, (.id|tostring), (.name // \"\")] | @tsv"], TimeSpan.FromSeconds(25)).ConfigureAwait(false);
+            var rs = await RunAsync(gh, ["api", "--hostname", Host, "user", "--jq", "[.login, (.id|tostring), (.name // \"\")] | @tsv"], TimeSpan.FromSeconds(25)).ConfigureAwait(false);
             if (rs.ExitCode != 0)
                 return null;
 
@@ -149,27 +149,19 @@ namespace SourceGit.Models
 
             var output = new StringBuilder();
             var codeSent = false;
-            var url = DefaultDeviceUrl;
             void OnLine(string line)
             {
                 if (line == null)
                     return;
 
                 lock (output)
-                    output.AppendLine(line);
-
-                var urlMatch = REG_URL().Match(line);
-                if (urlMatch.Success)
-                    url = urlMatch.Value;
-
-                var codeMatch = REG_CODE().Match(line);
-                if (codeMatch.Success && !codeSent)
                 {
+                    output.AppendLine(line);
+                    var match = REG_CODE().Match(line);
+                    if (codeSent || !match.Success || cancellation.IsCancellationRequested)
+                        return;
                     codeSent = true;
-                    var code = codeMatch.Groups[1].Value;
-
-                    // gh prints the code, then the URL on the next line. Give the URL a moment to arrive.
-                    _ = Task.Delay(300, CancellationToken.None).ContinueWith(_ => onCode?.Invoke(code, url), TaskScheduler.Default);
+                    onCode?.Invoke(match.Groups[1].Value, DefaultDeviceUrl);
                 }
             }
 
@@ -248,6 +240,7 @@ namespace SourceGit.Models
             start.Environment["GH_NO_UPDATE_NOTIFIER"] = "1";
             start.Environment["GH_PROMPT_DISABLED"] = "1";
             start.Environment.Remove("SOURCEGIT_LAUNCH_AS_ASKPASS");
+            start.Environment.Remove(GitCredentialPrompt.SessionKey);
             return start;
         }
 
@@ -284,9 +277,6 @@ namespace SourceGit.Models
 
         [GeneratedRegex(@"one-time code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})")]
         private static partial Regex REG_CODE();
-
-        [GeneratedRegex(@"https://[^\s]+/login/device[^\s]*")]
-        private static partial Regex REG_URL();
 
         [GeneratedRegex(@"Logged in as ([A-Za-z0-9-]+)")]
         private static partial Regex REG_LOGGED_IN();

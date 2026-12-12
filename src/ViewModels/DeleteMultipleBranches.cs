@@ -32,27 +32,28 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Delete Multiple Branches");
             Use(log);
 
+            var succ = true;
             if (_isLocal)
             {
                 foreach (var target in Targets)
-                    await new Commands.Branch(_repo.FullPath, target.Name)
+                    succ &= await new Commands.Branch(_repo.FullPath, target.Name)
                         .Use(log)
                         .DeleteLocalAsync(Force);
             }
             else
             {
                 foreach (var target in Targets)
-                    await DeleteRemoteBranchAsync(target, log);
+                    succ &= await DeleteRemoteBranchAsync(target, log);
             }
 
             log.Complete();
             _repo.MarkBranchesDirtyManually();
-            return true;
+            return succ;
         }
 
         private async Task<bool> DeleteRemoteBranchAsync(Models.Branch branch, CommandLog log)
         {
-            var exists = false;
+            bool? exists = false;
             var remote = _repo.Remotes.Find(x => x.Name.Equals(branch.Remote, StringComparison.Ordinal));
             if (remote != null)
             {
@@ -62,7 +63,10 @@ namespace SourceGit.ViewModels
                     .ConfigureAwait(false);
             }
 
-            if (exists)
+            if (exists == null)
+                return false;
+
+            if (exists.Value)
                 return await new Commands.Push(_repo.FullPath, remote, $"refs/heads/{branch.Name}", true)
                     .Use(log)
                     .ExecAsync()

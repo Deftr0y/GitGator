@@ -151,17 +151,12 @@ namespace SourceGit.Native
 
             if (kill(-proc.Id, 15) != 0)
             {
-                // If the process already exited, we can just ignore the error.
-                if (Marshal.GetLastPInvokeError() == 3 /* ESRCH */)
-                    return;
-
-                // Actually, this will not be called since the process is
-                // spawned by us (EPERM will not happen), and SIGTERM (15)
-                // is a valid signal (EINVAL will not happen).
-                // See https://www.man7.org/linux/man-pages/man2/kill.2.html
+                // Cancellation can arrive before setsid has created the process group.
+                // Fall back to the individual process if it is still alive.
                 try
                 {
-                    proc.Kill(true);
+                    if (!proc.HasExited)
+                        proc.Kill(true);
                 }
                 catch
                 {

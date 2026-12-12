@@ -11,7 +11,7 @@ namespace SourceGit.Commands
             Context = repo;
 
             var builder = new StringBuilder();
-            builder.Append("rm -f --");
+            builder.Append("--literal-pathspecs rm -f --");
             foreach (var file in files)
                 builder.Append(' ').Append(file.Quoted());
 

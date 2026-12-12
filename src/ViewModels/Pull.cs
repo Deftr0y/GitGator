@@ -185,7 +185,7 @@ namespace SourceGit.ViewModels
             var token = _cancellation.Token;
 
             var changes = await new Commands.CountLocalChanges(_repo.FullPath, false).GetResultAsync();
-            var needPopStash = false;
+            Models.Stash temporary = null;
             if (changes > 0)
             {
                 if (DealWithLocalChanges == Models.DealWithLocalChanges.DoNothing)
@@ -194,20 +194,21 @@ namespace SourceGit.ViewModels
                 }
                 else if (DealWithLocalChanges == Models.DealWithLocalChanges.StashAndReapply)
                 {
-                    var succ = await new Commands.Stash(_repo.FullPath).Use(log).PushAsync("PULL_AUTO_STASH", false);
-                    if (!succ)
+                    temporary = await new Commands.Stash(_repo.FullPath).Use(log).PushTemporaryAsync("PULL_AUTO_STASH");
+                    if (temporary == null)
                     {
                         log.Complete();
                         _repo.MarkWorkingCopyDirtyManually();
                         _cancellation = null;
                         return false;
                     }
-
-                    needPopStash = true;
                 }
-                else
+                else if (!await Commands.Discard.AllAsync(_repo.FullPath, true, false, false, log))
                 {
-                    await Commands.Discard.AllAsync(_repo.FullPath, true, false, false, log);
+                    log.Complete();
+                    _repo.MarkWorkingCopyDirtyManually();
+                    _cancellation = null;
+                    return false;
                 }
             }
 
@@ -228,8 +229,8 @@ namespace SourceGit.ViewModels
                 {
                     await _repo.AutoUpdateSubmodulesAsync(log);
 
-                    if (needPopStash)
-                        await new Commands.Stash(_repo.FullPath).Use(log).PopAsync("stash@{0}");
+                    if (temporary != null)
+                        rs = await new Commands.Stash(_repo.FullPath).Use(log).PopAsync(temporary);
                 }
             }
 

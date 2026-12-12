@@ -52,12 +52,15 @@ namespace SourceGit.ViewModels
                     var msg = App.Text("Checkout.WarnLostCommits");
                     var shouldContinue = await App.AskConfirmAsync(msg);
                     if (!shouldContinue)
-                        return true;
+                    {
+                        log.Complete();
+                        return false;
+                    }
                 }
             }
 
             var succ = false;
-            var needPopStash = false;
+            Models.Stash temporary = null;
 
             if (DealWithLocalChanges == Models.DealWithLocalChanges.DoNothing)
             {
@@ -70,17 +73,15 @@ namespace SourceGit.ViewModels
                 var changes = await new Commands.CountLocalChanges(_repo.FullPath, false).GetResultAsync();
                 if (changes > 0)
                 {
-                    succ = await new Commands.Stash(_repo.FullPath)
+                    temporary = await new Commands.Stash(_repo.FullPath)
                         .Use(log)
-                        .PushAsync("CHECKOUT_AND_FASTFORWARD_AUTO_STASH", false);
-                    if (!succ)
+                        .PushTemporaryAsync("CHECKOUT_AND_FASTFORWARD_AUTO_STASH");
+                    if (temporary == null)
                     {
                         log.Complete();
                         _repo.MarkWorkingCopyDirtyManually();
                         return false;
                     }
-
-                    needPopStash = true;
                 }
 
                 succ = await new Commands.Checkout(_repo.FullPath)
@@ -98,10 +99,10 @@ namespace SourceGit.ViewModels
             {
                 await _repo.AutoUpdateSubmodulesAsync(log);
 
-                if (needPopStash)
-                    await new Commands.Stash(_repo.FullPath)
+                if (temporary != null)
+                    succ = await new Commands.Stash(_repo.FullPath)
                         .Use(log)
-                        .PopAsync("stash@{0}");
+                        .PopAsync(temporary);
 
                 LocalBranch.Behind.Clear();
                 LocalBranch.Head = RemoteBranch.Head;

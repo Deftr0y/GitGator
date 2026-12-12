@@ -37,7 +37,7 @@ namespace SourceGit.ViewModels
             Fetch or Push or PushTag or PushRevision or LFSFetch or LFSPush or PruneRemote => JobNeeds.Remote,
             Checkout or CheckoutDetached or CreateBranch or RenameBranch or Merge or MergeMultiple or Rebase or Reset or Revert
                 or CherryPick or StashChanges or ApplyStash or DropStash or ClearStashes or CheckoutBranchFromStash or Discard
-                or ViewModels.Cleanup or Apply or AddToIgnore or EditBranchDescription or SetUpstream or Archive or LFSPrune
+                or Apply or AddToIgnore or EditBranchDescription or SetUpstream or Archive or LFSPrune
                 or LFSTrackCustomPattern or PruneWorktrees => JobNeeds.Local,
             _ => JobNeeds.All,
         };

@@ -7,14 +7,14 @@ The project uses the following third-party libraries or assets
 ### AvaloniaUI
 
 - **Source**: https://github.com/AvaloniaUI/Avalonia
-- **Version**: 12.0.5
+- **Version**: 11.3.22
 - **License**: MIT License
 - **License Link**: https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md
 
 ### Avalonia.Controls.DataGrid
 
 - **Source**: https://github.com/AvaloniaUI/Avalonia.Controls.DataGrid
-- **Version**: 12.0.1
+- **Version**: 11.3.13
 - **License**: MIT License
 - **License Link**: https://github.com/AvaloniaUI/Avalonia.Controls.DataGrid/blob/master/licence.md
 
@@ -22,16 +22,22 @@ The project uses the following third-party libraries or assets
 
 - **Official Source**: https://github.com/AvaloniaUI/AvaloniaEdit
 - **Fork (Modified)**: https://github.com/love-linger/AvaloniaEdit
-- **Version**: Based on 12.0.x
+- **Version**: 11.4.1-beta (pinned at `ddf00a91`)
 - **License**: MIT License
 - **License Link**: https://github.com/AvaloniaUI/AvaloniaEdit/blob/master/LICENSE
 
 ### TextMateSharp
 
 - **Source**: https://github.com/danipen/TextMateSharp
-- **Version**: 2.0.2
+- **Version**: 2.0.4
 - **License**: MIT License
 - **License Link**: https://github.com/danipen/TextMateSharp/blob/master/LICENSE.md
+
+### CommunityToolkit.Mvvm
+
+- **Source**: https://github.com/CommunityToolkit/dotnet
+- **Version**: 8.4.2
+- **License**: MIT License
 
 ### OpenAI .NET SDK
 

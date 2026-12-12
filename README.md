@@ -54,7 +54,13 @@ GitGator inherits SourceGit's commit graph, branches, remotes, stash,
 merge/rebase, worktrees and optional AI commit-message generation. Less-used
 tools are available through menus. The orange gator identity is used throughout
 the app. Further AI features are planned.
-AI providers are optional and may charge separately; no provider is configured.
+AI providers are optional and may charge separately. No provider is configured
+by default. When you request a message, the provider receives the branch name,
+the selected paths and their change types, plus any custom instructions. It can
+request staged diffs for those paths. Review the selection before generating a
+message, especially if you have local configuration files or credentials staged.
+To keep an API key out of `preference.json`, choose the environment variable
+option and enter the variable name in the key field.
 
 ## Build and run on Ubuntu
 
@@ -69,10 +75,14 @@ dotnet build GitGator.slnx -c Debug --no-restore
 dotnet run --project src/GitGator.csproj --no-build
 ```
 
-An existing checkout is already initialized with the pinned editor submodule.
 The executable is `src/bin/Debug/net10.0/GitGator`.
 For a managed Release build, use `-c Release -p:DisableAOT=true`.
-See [build instructions](build/README.md) for publishing and native dependencies.
+Run `dotnet run --project tests/GitGator.Tests.csproj --no-build` after the
+Debug build to exercise local Git operations in disposable repositories.
+
+On Ubuntu, `./build/scripts/package.linux.sh` builds a Debian package in
+`build/`. The installed app needs the .NET 10 runtime. See the
+[build instructions](build/README.md) for architecture options and dependencies.
 
 ## Build and run on Windows
 
@@ -119,10 +129,10 @@ under **Accounts and sign-in…**.
   and can switch the repository's remotes for that host to SSH.
 - **Enter a username and token** works with any server.
 
-Without `gh`, you can still sign in from a terminal:
+With `gh` installed, you can also sign in from a terminal. To match the app’s requested scope, run
 
 ```sh
-gh auth login --hostname github.com --git-protocol https --web
+gh auth login --hostname github.com --git-protocol https --web --scopes workflow
 gh auth setup-git --hostname github.com
 ```
 
@@ -138,16 +148,15 @@ Linux uses `${XDG_CONFIG_HOME:-~/.config}/GitGator` for settings and
 also use a separate GitGator directory. Existing SourceGit data is not migrated.
 Repository-specific settings use `gitgator.*` files inside `.git`.
 
-SourceGit update prompts are disabled. CI builds on Ubuntu and Windows and
-keeps the Windows zip as a short-lived build artifact; it never publishes a
-release. A development desktop entry is provided in `packaging/linux`;
-installing or packaging the app remains a separate step.
+SourceGit update prompts are disabled. CI builds and runs the regression
+suite on Ubuntu and Windows. It keeps the Debian package and Windows zip
+as build artifacts for 14 days. Publishing a release is a separate step.
 
 ## Initial priorities
 
 1. Validate the inherited interface on Ubuntu with X11 and Wayland, and on Windows.
 2. Refine onboarding around GitGator's orange gator identity.
-3. Port Linux packaging and test a reproducible install.
+3. Validate package install, upgrade and removal on clean Ubuntu systems.
 4. Design opt-in AI assistance with clear controls over submitted repository data.
 
 ## License and credits

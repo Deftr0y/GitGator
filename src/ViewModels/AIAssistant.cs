@@ -43,11 +43,12 @@ namespace SourceGit.ViewModels
         {
             _repo = repo;
             _service = service;
-            _cancel = new CancellationTokenSource();
-
             var builder = new StringBuilder();
             foreach (var c in changes)
+            {
                 SerializeChange(c, builder);
+                _paths[c.Path] = c.Index == Models.ChangeState.Renamed ? c.OriginalPath : string.Empty;
+            }
             _changeList = builder.ToString();
 
             if (changes.Count > 0 && changes[0].DataForAmend is { } amend)
@@ -58,7 +59,8 @@ namespace SourceGit.ViewModels
         {
             if (_cancel is { IsCancellationRequested: false })
                 _cancel.Cancel();
-            _cancel = new CancellationTokenSource();
+            using var generation = new CancellationTokenSource();
+            _cancel = generation;
 
             var agent = new AI.Agent(_service);
             var builder = new StringBuilder();
@@ -74,8 +76,11 @@ namespace SourceGit.ViewModels
 
             try
             {
-                await agent.GenerateCommitMessageAsync(_repo.FullPath, currentBranchName, _changeList, _amendParent, message =>
+                await agent.GenerateCommitMessageAsync(_repo.FullPath, currentBranchName, _changeList, _paths, _amendParent, message =>
                 {
+                    if (generation.IsCancellationRequested)
+                        return;
+
                     builder.AppendLine(message);
 
                     if (foundResponse)
@@ -90,18 +95,26 @@ namespace SourceGit.ViewModels
                         foundResponse = true;
                     }
 
-                    Dispatcher.UIThread.Post(() => Text = builder.ToString());
-                }, _cancel.Token);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_cancel == generation && !generation.IsCancellationRequested)
+                            Text = builder.ToString();
+                    });
+                }, generation.Token);
 
+                generation.Token.ThrowIfCancellationRequested();
+                Text = builder.ToString();
                 Response = responseBuilder.ToString().Trim();
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (generation.IsCancellationRequested)
             {
-                // Do nothing and leave `IsGenerating` to current (may already changed), so that the UI can update accordingly.
-                return;
+                // Closed or superseded by another model.
             }
             catch (Exception e)
             {
+                if (generation.IsCancellationRequested)
+                    return;
+
                 builder
                     .AppendLine()
                     .AppendLine("[ERROR]")
@@ -110,8 +123,14 @@ namespace SourceGit.ViewModels
                 Text = builder.ToString();
                 Response = string.Empty;
             }
-
-            IsGenerating = false;
+            finally
+            {
+                if (_cancel == generation)
+                {
+                    _cancel = null;
+                    IsGenerating = false;
+                }
+            }
         }
 
         public void Use(string text)
@@ -147,6 +166,7 @@ namespace SourceGit.ViewModels
 
         private readonly Repository _repo = null;
         private readonly AI.Service _service = null;
+        private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
         private readonly string _changeList = null;
         private readonly string _amendParent = null;
         private CancellationTokenSource _cancel = null;

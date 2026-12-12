@@ -414,27 +414,48 @@ namespace SourceGit.ViewModels
 
         // Staging, unstaging and committing go through the repository's job queue: they start at once
         // unless something else is using the working tree (a pull, a checkout ...), in which case they wait.
-        public Task StageChangesAsync(List<Models.Change> changes, Models.Change next)
+        public Task<bool> StageChangesAsync(List<Models.Change> changes, Models.Change next)
         {
             if (changes == null || changes.Count == 0)
-                return Task.CompletedTask;
+                return Task.FromResult(false);
 
-            return _repo.Jobs.RunAsync(DescribeFiles("Stage", changes.Count), JobNeeds.Local, async _ =>
-            {
-                await StageChangesCoreAsync(changes, next);
-                return true;
-            }, quiet: true);
+            var selected = new List<Models.Change>(changes);
+            return _repo.Jobs.RunAsync(DescribeFiles("Stage", selected.Count), JobNeeds.Local,
+                _ => StageChangesCoreAsync(selected, next), quiet: true);
         }
 
-        public Task UnstageChangesAsync(List<Models.Change> changes, Models.Change next)
+        public Task<bool> UnstageChangesAsync(List<Models.Change> changes, Models.Change next)
         {
             if (changes == null || changes.Count == 0)
-                return Task.CompletedTask;
+                return Task.FromResult(false);
 
+            var paths = new List<string>();
+            foreach (var change in changes)
+            {
+                paths.Add(change.Path);
+                if (change.Index == Models.ChangeState.Renamed)
+                    paths.Add(change.OriginalPath);
+            }
+
+            // During amend, restore the exact index entries from the parent,
+            // including mode bits, symlinks and the repository's object format.
+            var parent = changes[0].DataForAmend?.ParentSHA;
             return _repo.Jobs.RunAsync(DescribeFiles("Unstage", changes.Count), JobNeeds.Local, async _ =>
             {
-                await UnstageChangesCoreAsync(changes, next);
-                return true;
+                using var lockWatcher = _repo.LockWatcher();
+                var log = _repo.CreateLog("Unstage");
+                IsUnstaging = true;
+                try
+                {
+                    _selectedStaged = new(next != null ? new List<Models.Change> { next } : null);
+                    return await new Commands.Reset(_repo.FullPath, paths, parent).Use(log).ExecAsync();
+                }
+                finally
+                {
+                    IsUnstaging = false;
+                    log.Complete();
+                    _repo.MarkWorkingCopyDirtyManually();
+                }
             }, quiet: true);
         }
 
@@ -443,71 +464,27 @@ namespace SourceGit.ViewModels
             return count == 1 ? $"{verb} 1 file" : $"{verb} {count} files";
         }
 
-        private async Task StageChangesCoreAsync(List<Models.Change> changes, Models.Change next)
+        private async Task<bool> StageChangesCoreAsync(List<Models.Change> changes, Models.Change next)
         {
-            var canStaged = await GetCanStageChangesAsync(changes);
-            var count = canStaged.Count;
-            if (count == 0)
-                return;
-
-            IsStaging = true;
-            _selectedUnstaged = new(next != null ? new List<Models.Change> { next } : null);
+            var eligible = await GetCanStageChangesAsync(changes);
+            if (eligible.Count == 0)
+                return false;
 
             using var lockWatcher = _repo.LockWatcher();
-
             var log = _repo.CreateLog("Stage");
-            var pathSpecFile = Path.GetTempFileName();
-            await using (var writer = new StreamWriter(pathSpecFile))
+            IsStaging = true;
+            try
             {
-                foreach (var c in canStaged)
-                    await writer.WriteLineAsync(c.Path);
+                _selectedUnstaged = new(next != null ? new List<Models.Change> { next } : null);
+                var paths = eligible.ConvertAll(change => change.Path);
+                return await new Commands.Add(_repo.FullPath, paths).Use(log).ExecAsync() && eligible.Count == changes.Count;
             }
-
-            await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-            File.Delete(pathSpecFile);
-            log.Complete();
-
-            _repo.MarkWorkingCopyDirtyManually();
-            IsStaging = false;
-        }
-
-        private async Task UnstageChangesCoreAsync(List<Models.Change> changes, Models.Change next)
-        {
-            var count = changes.Count;
-            if (count == 0)
-                return;
-
-            IsUnstaging = true;
-            _selectedStaged = new(next != null ? new List<Models.Change> { next } : null);
-
-            using var lockWatcher = _repo.LockWatcher();
-
-            var log = _repo.CreateLog("Unstage");
-            if (_useAmend)
+            finally
             {
-                log.AppendLine("$ git update-index --index-info ");
-                await new Commands.UpdateIndexInfo(_repo.FullPath, changes).ExecAsync();
+                IsStaging = false;
+                log.Complete();
+                _repo.MarkWorkingCopyDirtyManually();
             }
-            else
-            {
-                var pathSpecFile = Path.GetTempFileName();
-                await using (var writer = new StreamWriter(pathSpecFile))
-                {
-                    foreach (var c in changes)
-                    {
-                        await writer.WriteLineAsync(c.Path);
-                        if (c.Index == Models.ChangeState.Renamed)
-                            await writer.WriteLineAsync(c.OriginalPath);
-                    }
-                }
-
-                await new Commands.Reset(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                File.Delete(pathSpecFile);
-            }
-            log.Complete();
-
-            _repo.MarkWorkingCopyDirtyManually();
-            IsUnstaging = false;
         }
 
         public async Task SaveChangesToPatchAsync(List<Models.Change> changes, bool isUnstaged, string saveTo)
@@ -569,12 +546,7 @@ namespace SourceGit.ViewModels
             }
 
             if (needStage.Count > 0)
-            {
-                var pathSpecFile = Path.GetTempFileName();
-                await File.WriteAllLinesAsync(pathSpecFile, needStage);
-                await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                File.Delete(pathSpecFile);
-            }
+                await new Commands.Add(_repo.FullPath, needStage).Use(log).ExecAsync();
 
             log.Complete();
             _repo.MarkWorkingCopyDirtyManually();
@@ -615,12 +587,7 @@ namespace SourceGit.ViewModels
             }
 
             if (needStage.Count > 0)
-            {
-                var pathSpecFile = Path.GetTempFileName();
-                await File.WriteAllLinesAsync(pathSpecFile, needStage);
-                await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                File.Delete(pathSpecFile);
-            }
+                await new Commands.Add(_repo.FullPath, needStage).Use(log).ExecAsync();
 
             log.Complete();
             _repo.MarkWorkingCopyDirtyManually();
@@ -644,7 +611,7 @@ namespace SourceGit.ViewModels
                 if (File.Exists(mergeMsgFile) && !string.IsNullOrWhiteSpace(_commitMessage))
                     await File.WriteAllTextAsync(mergeMsgFile, _commitMessage);
 
-                await context.ContinueAsync(log);
+                return await context.ContinueAsync(log);
             });
         }
 
@@ -658,35 +625,42 @@ namespace SourceGit.ViewModels
             return RunInProgressStepAsync("Abort", (context, log) => context.AbortAsync(log));
         }
 
-        private Task RunInProgressStepAsync(string verb, Func<InProgressContext, CommandLog, Task> step)
+        private async Task RunInProgressStepAsync(string verb, Func<InProgressContext, CommandLog, Task<bool>> step)
         {
             var context = _inProgressContext;
             if (context == null)
             {
                 _repo.MarkWorkingCopyDirtyManually();
-                return Task.CompletedTask;
+                return;
             }
 
             IsCommitting = true;
-            return _repo.Jobs.RunAsync($"{verb} {context.Name.ToLowerInvariant()}", JobNeeds.Local, async _ =>
+            try
             {
-                try
+                await _repo.Jobs.RunAsync($"{verb} {context.Name.ToLowerInvariant()}", JobNeeds.Local, async _ =>
                 {
                     using var lockWatcher = _repo.LockWatcher();
-
                     var log = _repo.CreateLog($"{verb} {context.Name}");
-                    await step(context, log);
-                    log.Complete();
-
-                    CommitMessage = string.Empty;
-                }
-                finally
-                {
-                    IsCommitting = false;
-                }
-
-                return true;
-            });
+                    var message = _commitMessage;
+                    try
+                    {
+                        var succeeded = await step(context, log);
+                        if (succeeded && _commitMessage == message)
+                            CommitMessage = string.Empty;
+                        return succeeded;
+                    }
+                    finally
+                    {
+                        log.Complete();
+                        _repo.MarkWorkingCopyDirtyManually();
+                    }
+                });
+            }
+            finally
+            {
+                // A cancelled waiting job never enters its delegate.
+                IsCommitting = false;
+            }
         }
 
         public void ApplyCommitMessageTemplate(Models.CommitTemplate tmpl)
@@ -734,6 +708,8 @@ namespace SourceGit.ViewModels
                     return;
             }
 
+            var allowEmpty = _useAmend;
+            List<Models.Change> toStage = null;
             if (!_useAmend)
             {
                 if ((!autoStage && _staged.Count == 0) || (autoStage && _cached.Count == 0))
@@ -745,11 +721,19 @@ namespace SourceGit.ViewModels
                     if (rs == Models.ConfirmEmptyCommitResult.StageAllAndCommit)
                         autoStage = true;
                     else if (rs == Models.ConfirmEmptyCommitResult.StageSelectedAndCommit)
-                        await StageChangesAsync(_selectedUnstaged.Changes, null);
+                        toStage = new List<Models.Change>(_selectedUnstaged.Changes);
+                    else if (rs == Models.ConfirmEmptyCommitResult.CreateEmptyCommit)
+                        allowEmpty = true;
                 }
             }
 
-            // From here on nothing asks the user anything: queue the commit and let the window go.
+            if (autoStage && _unstaged.Count > 0)
+                toStage = new List<Models.Change>(_unstaged);
+
+            var amend = _useAmend;
+            var resetAuthor = _resetAuthor;
+            var signOff = EnableSignOff;
+            var noVerify = NoVerifyOnCommit;
             IsCommitting = true;
             var message = _commitMessage;
             _repo.UIStates.AddRecentCommitMessage(message);
@@ -761,11 +745,11 @@ namespace SourceGit.ViewModels
                 {
                     using var lockWatcher = _repo.LockWatcher();
 
-                    if (autoStage && _unstaged.Count > 0)
-                        await StageChangesCoreAsync(_unstaged, null);
+                    if (toStage != null && !await StageChangesCoreAsync(toStage, null))
+                        return false;
 
                     var log = _repo.CreateLog("Commit");
-                    var done = await new Commands.Commit(_repo.FullPath, message, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor)
+                    var done = await new Commands.Commit(_repo.FullPath, message, signOff, noVerify, amend, resetAuthor, allowEmpty)
                         .Use(log)
                         .RunAsync();
 
@@ -889,7 +873,7 @@ namespace SourceGit.ViewModels
 
             if (File.Exists(Path.Combine(_repo.GitDir, "CHERRY_PICK_HEAD")))
                 InProgressContext = new CherryPickInProgress(_repo);
-            else if (Directory.Exists(Path.Combine(_repo.GitDir, "rebase-merge")) || Directory.Exists(Path.Combine(_repo.GitDir, "rebase-apply")))
+            else if (Directory.Exists(Path.Combine(_repo.GitDir, "rebase-merge")) || File.Exists(Path.Combine(_repo.GitDir, "rebase-apply", "rebasing")))
                 InProgressContext = new RebaseInProgress(_repo);
             else if (File.Exists(Path.Combine(_repo.GitDir, "REVERT_HEAD")))
                 InProgressContext = new RevertInProgress(_repo);
@@ -913,10 +897,11 @@ namespace SourceGit.ViewModels
             if (_inProgressContext is not RebaseInProgress { } rebasing)
                 return;
 
-            if (LoadCommitMessageFromFile(Path.Combine(_repo.GitDir, "rebase-merge", "message")))
+            if (LoadCommitMessageFromFile(Path.Combine(rebasing.StateDirectory, "message")))
                 return;
 
-            SetAutoLoadedCommitMessage(new Commands.QueryCommitFullMessage(_repo.FullPath, rebasing.StoppedAt.SHA).GetResult());
+            if (rebasing.StoppedAt != null)
+                SetAutoLoadedCommitMessage(new Commands.QueryCommitFullMessage(_repo.FullPath, rebasing.StoppedAt.SHA).GetResult());
         }
 
         private bool LoadCommitMessageFromFile(string file)
@@ -966,7 +951,8 @@ namespace SourceGit.ViewModels
             {
                 var o = old[idx];
                 var c = cur[idx];
-                if (!o.Path.Equals(c.Path, StringComparison.Ordinal) || o.Index != c.Index || o.WorkTree != c.WorkTree)
+                if (o.Path != c.Path || o.OriginalPath != c.OriginalPath || o.Index != c.Index || o.WorkTree != c.WorkTree ||
+                    o.ConflictReason != c.ConflictReason || o.DataForAmend?.ParentSHA != c.DataForAmend?.ParentSHA)
                     return true;
             }
 

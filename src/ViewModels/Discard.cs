@@ -77,14 +77,16 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Discard Changes");
             Use(log);
 
+            bool succeeded;
             if (Mode is DiscardAllMode all)
             {
-                await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
-                _repo.ClearCommitMessage();
+                succeeded = await Commands.Discard.AllAsync(_repo.FullPath, all.IncludeModified, all.IncludeUntracked, all.IncludeIgnored, log);
+                if (succeeded && all.IncludeModified)
+                    _repo.ClearCommitMessage();
             }
             else
             {
-                await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
+                succeeded = await Commands.Discard.ChangesAsync(_repo.FullPath, _changes, log);
             }
 
             log.Complete();
@@ -94,7 +96,7 @@ namespace SourceGit.ViewModels
                 selection.Changes.Add(_next);
             _repo.WorkingCopy.SelectedUnstaged = selection;
             _repo.MarkWorkingCopyDirtyManually();
-            return true;
+            return succeeded;
         }
 
         private readonly Repository _repo = null;

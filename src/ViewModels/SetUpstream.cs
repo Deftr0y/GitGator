@@ -76,7 +76,7 @@ namespace SourceGit.ViewModels
             log.Complete();
             if (succ)
                 _repo.MarkBranchesDirtyManually();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo;

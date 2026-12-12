@@ -1390,6 +1390,9 @@ namespace SourceGit.ViewModels
                     .GetResultAsync()
                     .ConfigureAwait(false);
 
+                if (changes == null || token.IsCancellationRequested)
+                    return;
+
                 changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
 
                 Dispatcher.UIThread.Invoke(() =>
@@ -1982,15 +1985,16 @@ namespace SourceGit.ViewModels
                     var log = CreateLog("Auto-Fetch");
                     try
                     {
+                        var succeeded = true;
                         foreach (var remote in remotes)
-                            await new Commands.Fetch(FullPath, remote).Use(log).ExecAsync();
+                            succeeded &= await new Commands.Fetch(FullPath, remote).Use(log).ExecAsync();
+
+                        return succeeded;
                     }
                     finally
                     {
                         log.Complete();
                     }
-
-                    return true;
                 }, quiet: true);
 
                 _lastFetchTime = DateTime.Now;

@@ -8,14 +8,20 @@ namespace SourceGit.Commands
         {
             WorkingDirectory = repo;
             SSHKey = remote.PrivateSSHKey;
-            RaiseError = false;
-            Args = $"ls-remote {remote.Name} {branch.Name}";
+            Context = repo;
+            var reference = $"refs/heads/{branch.Name}";
+            Args = $"ls-remote --heads -- {remote.Name.Quoted()} {reference.Quoted()}";
         }
 
-        public async Task<bool> GetResultAsync()
+        public async Task<bool?> GetResultAsync()
         {
-            var rs = await ReadToEndAsync();
-            return rs.IsSuccess && rs.StdOut.Trim().Length > 0;
+            var rs = await ReadToEndAsync().ConfigureAwait(false);
+            if (rs.IsSuccess)
+                return rs.StdOut.Length > 0;
+
+            // An unreachable remote is different from a confirmed missing branch.
+            RaiseException(rs.StdErr);
+            return null;
         }
     }
 }

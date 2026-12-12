@@ -628,12 +628,26 @@ namespace SourceGit.ViewModels
             if (_isLoading || _isReadonly)
                 return;
 
-            var tmpfile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference_tmp.json");
-            var content = JsonSerializer.Serialize(this, JsonCodeGen.Default.Preferences);
-            File.WriteAllText(tmpfile, content);
+            // Preferences can include service credentials. Apply owner-only access
+            // when creating the temporary file, before writing any settings.
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-            var finalFile = Path.Combine(Native.OS.BasicDirectories.ConfigDir, "preference.json");
-            File.Move(tmpfile, finalFile, true);
+            var dir = Native.OS.BasicDirectories.ConfigDir;
+            var temp = Path.Combine(dir, Path.GetRandomFileName());
+            var stream = new FileStream(temp, options);
+            try
+            {
+                using (stream)
+                    JsonSerializer.Serialize(stream, this, JsonCodeGen.Default.Preferences);
+                File.Move(temp, Path.Combine(dir, "preference.json"), true);
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
         }
 
         private static Preferences Load()

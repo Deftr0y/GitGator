@@ -1,12 +1,15 @@
-﻿namespace SourceGit.Commands
+﻿using System.Collections.Generic;
+
+namespace SourceGit.Commands
 {
     public class Restore : Command
     {
-        public Restore(string repo, string pathspecFile)
+        public Restore(string repo, IReadOnlyList<string> paths)
         {
             WorkingDirectory = repo;
             Context = repo;
-            Args = $"restore --progress --worktree --recurse-submodules --pathspec-from-file={pathspecFile.Quoted()}";
+            Paths = paths;
+            Args = "restore --progress --worktree --recurse-submodules";
         }
     }
 }

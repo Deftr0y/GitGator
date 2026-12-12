@@ -46,7 +46,7 @@ namespace SourceGit.Commands
             Context = repo;
 
             var builder = new StringBuilder(256);
-            builder.Append("diff --no-color --no-ext-diff --full-index --patch ");
+            builder.Append("--literal-pathspecs diff --no-color --no-ext-diff --full-index --patch ");
             if (ignoreWhitespace)
                 builder.Append("--ignore-space-change --ignore-blank-lines ");
             if (ignoreCRAtEOL)
@@ -62,11 +62,12 @@ namespace SourceGit.Commands
             try
             {
                 using var proc = new Process();
-                proc.StartInfo = CreateGitStartInfo(true);
-                proc.Start();
+                using var registration = StartRead(proc);
 
                 using var ms = new MemoryStream();
-                await proc.StandardOutput.BaseStream.CopyToAsync(ms, CancellationToken).ConfigureAwait(false);
+                await proc.StandardOutput.BaseStream.CopyToAsync(ms).ConfigureAwait(false);
+                await proc.WaitForExitAsync().ConfigureAwait(false);
+                CancellationToken.ThrowIfCancellationRequested();
 
                 if (ms.TryGetBuffer(out var buffer))
                 {
@@ -88,8 +89,6 @@ namespace SourceGit.Commands
                         start = lineEnd + 1;
                     }
                 }
-
-                await proc.WaitForExitAsync(CancellationToken).ConfigureAwait(false);
             }
             catch
             {

@@ -54,7 +54,7 @@ namespace SourceGit.ViewModels
 
             var succ = await new Commands.Stash(_repo.FullPath)
                 .Use(log)
-                .CheckoutBranchAsync(Target.Name, _branchName);
+                .CheckoutBranchAsync(Target, _branchName);
 
             if (succ)
             {
@@ -63,7 +63,7 @@ namespace SourceGit.ViewModels
             }
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo;

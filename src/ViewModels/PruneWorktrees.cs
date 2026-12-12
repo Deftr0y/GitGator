@@ -17,12 +17,12 @@ namespace SourceGit.ViewModels
             var log = _repo.CreateLog("Prune Worktrees");
             Use(log);
 
-            await new Commands.Worktree(_repo.FullPath)
+            var succ = await new Commands.Worktree(_repo.FullPath)
                 .Use(log)
                 .PruneAsync();
 
             log.Complete();
-            return true;
+            return succ;
         }
 
         private readonly Repository _repo = null;

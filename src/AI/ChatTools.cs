@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using OpenAI.Chat;
 
@@ -17,32 +19,34 @@ namespace SourceGit.AI
                 "properties": {
                     "file": {
                         "type": "string",
-                        "description": "The path to the file."
-                    },
-                    "originalFile": {
-                        "type": "string",
-                        "description": "The path to the original file when it has been renamed or copied."
+                        "description": "An exact path from the changed files list. Use the destination for a rename or copy."
                     }
                  },
                  "required": ["file"]
             }
             """)), false);
 
-        public static async Task<ToolChatMessage> ProcessAsync(ChatToolCall call, string repo, string amendParent, Action<string> output)
+        public static async Task<ToolChatMessage> ProcessAsync(ChatToolCall call, string repo, IReadOnlyDictionary<string, string> paths,
+            string amendParent, Action<string> output, CancellationToken cancellation)
         {
+            cancellation.ThrowIfCancellationRequested();
             using var doc = JsonDocument.Parse(call.FunctionArguments);
 
             if (call.FunctionName.Equals(GetDetailChangesInFile.FunctionName))
             {
-                var hasFile = doc.RootElement.TryGetProperty("file", out var filePath);
-                var hasOriginalFile = doc.RootElement.TryGetProperty("originalFile", out var originalFilePath);
-                if (!hasFile)
-                    throw new ArgumentException("file", "The file argument is required");
+                // Only GitGator supplies the original path. A model can request
+                // details for a selected file, never add another file to the diff.
+                if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+                    !doc.RootElement.TryGetProperty("file", out var requested) ||
+                    requested.ValueKind != JsonValueKind.String ||
+                    requested.GetString() is not { Length: > 0 } file ||
+                    !paths.TryGetValue(file, out var original))
+                    return new ToolChatMessage(call.Id, "Choose an exact path from the changed files list.");
 
-                output?.Invoke($"Read changes in file: {filePath.GetString()}");
-
-                var orgFilePath = hasOriginalFile ? originalFilePath.GetString() : string.Empty;
-                var rs = await new Commands.GetFileChangeForAI(repo, filePath.GetString(), orgFilePath, amendParent).ReadAsync();
+                output?.Invoke($"Read changes in file: {file}");
+                var command = new Commands.GetFileChangeForAI(repo, file, original, amendParent) { CancellationToken = cancellation };
+                var rs = await command.ReadAsync();
+                cancellation.ThrowIfCancellationRequested();
                 var message = rs.IsSuccess ? rs.StdOut : string.Empty;
                 return new ToolChatMessage(call.Id, message);
             }

@@ -45,7 +45,7 @@ namespace SourceGit.ViewModels
         public bool IsBitbucketRecommended => IsAskpass && _prompt.IsBitbucket;
         public bool IsManualRecommended => IsAskpass && !_prompt.IsGitHub && !_prompt.IsBitbucket;
         public bool AsksForUsername => !IsAskpass || _prompt.IsUsername;
-        public string HostName => _prompt?.Host ?? "your Git server";
+        public string HostName => _prompt?.Authority ?? "your Git server";
 
         public Step Page
         {
@@ -228,8 +228,8 @@ namespace SourceGit.ViewModels
             }
             else
             {
-                Title = $"Sign in to {prompt.Host}";
-                Subtitle = $"Git needs your account on {prompt.Host} to continue.";
+                Title = $"Sign in to {prompt.Scheme}://{prompt.Authority}";
+                Subtitle = $"Git needs your account on {prompt.Authority} to continue.";
             }
         }
 
@@ -377,7 +377,14 @@ namespace SourceGit.ViewModels
                 if (token.IsCancellationRequested)
                     return;
 
-                await Models.GitHubCli.SetupGitAsync();
+                if (!await Models.GitHubCli.SetupGitAsync())
+                {
+                    if (!token.IsCancellationRequested)
+                        ShowError("GitHub sign-in succeeded, but gh could not configure Git. Run gh auth setup-git --hostname github.com and try again.");
+                    return;
+                }
+
+                token.ThrowIfCancellationRequested();
 
                 SignedInUser = string.IsNullOrEmpty(user) ? "your GitHub account" : user;
                 GitHubStatus = string.IsNullOrEmpty(user) ? "Signed in" : $"Signed in as {user}";
@@ -401,7 +408,7 @@ namespace SourceGit.ViewModels
                 if (IsAskpass)
                 {
                     // Let the confirmation register before handing control back to Git.
-                    await Task.Delay(900);
+                    await Task.Delay(900, token);
                     AnswerAfterGitHubSignIn(user);
                 }
             }
@@ -452,7 +459,7 @@ namespace SourceGit.ViewModels
             // Bitbucket accepts this fixed username with a personal API token.
             if (_prompt.IsUsername)
             {
-                Models.GitCredentialPrompt.StashSecret(_prompt.Host, Models.GitCredentialPrompt.BitbucketTokenUser, token);
+                _prompt.StashSecret(Models.GitCredentialPrompt.BitbucketTokenUser, token);
                 Answered?.Invoke(Models.GitCredentialPrompt.BitbucketTokenUser);
             }
             else
@@ -483,7 +490,7 @@ namespace SourceGit.ViewModels
                 return;
 
             if (secret.Length > 0)
-                Models.GitCredentialPrompt.StashSecret(_prompt.Host, user, secret);
+                _prompt.StashSecret(user, secret);
 
             Answered?.Invoke(user);
         }
@@ -529,7 +536,7 @@ namespace SourceGit.ViewModels
 
                 var remote = match.Groups[1].Value;
                 var ssh = $"git@{_prompt.Host}:{match.Groups[4].Value}";
-                if (await RunGitAsync(git, $"remote set-url {remote} {ssh}") != null)
+                if (await RunGitAsync(git, $"remote set-url -- {remote.Quoted()} {ssh.Quoted()}") != null)
                 {
                     changed++;
                     last = $"{remote} now uses {ssh}";
@@ -593,6 +600,7 @@ namespace SourceGit.ViewModels
                 start.Environment.Remove("SOURCEGIT_LAUNCH_AS_ASKPASS");
 
                 using var proc = Process.Start(start)!;
+                proc.BeginErrorReadLine();
                 var output = await proc.StandardOutput.ReadToEndAsync();
                 await proc.WaitForExitAsync();
                 return proc.ExitCode == 0 ? output : null;
