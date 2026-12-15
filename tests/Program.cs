@@ -35,6 +35,7 @@ try
         (nameof(JobOrdering), JobOrdering),
         (nameof(StashIdentity), StashIdentity),
         (nameof(CredentialScope), CredentialScope),
+        (nameof(GitHubPicker), GitHubPicker),
         (nameof(AssistantScope), AssistantScope),
         (nameof(Exports), Exports),
         (nameof(ConcurrentOutput), ConcurrentOutput),
@@ -72,6 +73,19 @@ static string Git(string repo, params string[] args)
     process.WaitForExit();
     Check(process.ExitCode == 0, $"git {string.Join(' ', args)} failed");
     return output;
+}
+
+static Task GitHubPicker(string _)
+{
+    var repos = SourceGit.Models.GitHubCli.ParseRepositories(
+        "me/My.Project\ttrue\r\nteam/My.Project\tfalse\nME/my.project\ttrue\n" +
+        "bad/../name\ttrue\nuser/..\tfalse\nunknown\ninvalid/name\tinvalid\n");
+    Check(repos.Count == 2, "Ignore duplicates and malformed rows without merging different owners");
+    Check(repos[0].IsPrivate && !repos[1].IsPrivate, "Preserve visibility and API ordering");
+    Check(repos[0].CloneUrl == "https://github.com/me/My.Project.git", "Build a clean HTTPS clone URL");
+    Check(repos[1].Matches(" TEAM/ ") && repos[1].Matches("project") && !repos[1].Matches("me/"), "Filter owner or name");
+    Check(SourceGit.Models.GitHubCli.ParseRepositories("").Count == 0, "Handle an empty account");
+    return Task.CompletedTask;
 }
 
 static void Check(bool condition, string message)

@@ -48,7 +48,10 @@ website and Ubuntu's dark style.
   reference lines.
 
 Repositories open in tabs. The new tab centers Clone, Open and Terminal actions
-above repository search and the saved repository list.
+above repository search and the saved repository list. After signing in with
+GitHub, choose **Clone from GitHub** beside the search box. Search by owner
+or repository name, then choose **Clone…** to review the destination folder.
+Choose **Local repositories** or press Escape to return to the saved list.
 
 GitGator inherits SourceGit's commit graph, branches, remotes, stash,
 merge/rebase, worktrees and optional AI commit-message generation. Less-used

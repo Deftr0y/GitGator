@@ -122,6 +122,11 @@ namespace SourceGit.ViewModels
 
         public void Clone()
         {
+            OpenCloneDialog(null);
+        }
+
+        public void OpenCloneDialog(Models.GitHubRepository repository)
+        {
             if (!Preferences.Instance.IsGitConfigured())
             {
                 Models.Notification.Send(null, App.Text("NotConfigured"), true);
@@ -130,7 +135,12 @@ namespace SourceGit.ViewModels
 
             var activePage = App.GetLauncher().ActivePage;
             if (activePage != null && activePage.CanCreatePopup())
-                activePage.Popup = new Clone(activePage.Node.Id);
+            {
+                var clone = new Clone(activePage.Node.Id);
+                if (repository != null)
+                    clone.Remote = repository.CloneUrl;
+                activePage.Popup = clone;
+            }
         }
 
         public void OpenLocalRepository()

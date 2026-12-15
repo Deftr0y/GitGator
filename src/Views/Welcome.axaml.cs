@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -84,14 +86,112 @@ namespace SourceGit.Views
         protected override async void OnLoaded(RoutedEventArgs e)
         {
             base.OnLoaded(e);
+            if (_cancellation.IsCancellationRequested)
+            {
+                _cancellation.Dispose();
+                _cancellation = new CancellationTokenSource();
+            }
             SearchBox.Focus(NavigationMethod.Directional);
             await ViewModels.Welcome.Instance.UpdateStatusAsync(false, _cancellation.Token);
         }
 
         protected override void OnUnloaded(RoutedEventArgs e)
         {
+            if (GitHubPanel.IsVisible)
+                ShowLocalRepositories();
             _cancellation.Cancel();
             base.OnUnloaded(e);
+        }
+
+        private async void OnSwitchSource(object sender, RoutedEventArgs e)
+        {
+            if (GitHubPanel.IsVisible)
+            {
+                ShowLocalRepositories();
+                SearchBox.Focus();
+                return;
+            }
+
+            GitHubPanel.IsVisible = GitHubSearch.IsVisible = true;
+            SearchBox.IsVisible = false;
+            SourceLabel.Text = "Local repositories";
+            SourceIcon.Data = this.FindResource("Icons.Folder.Open") as Avalonia.Media.Geometry;
+            GitHubSearch.Focus();
+            await LoadGitHubAsync();
+        }
+
+        private void ShowLocalRepositories()
+        {
+            _githubRequest?.Cancel();
+            _gitHubRepositories = null;
+            GitHubList.ItemsSource = null;
+            GitHubSearch.Text = string.Empty;
+            GitHubPanel.IsVisible = GitHubSearch.IsVisible = false;
+            SearchBox.IsVisible = true;
+            SourceLabel.Text = "Clone from GitHub";
+            SourceIcon.Data = this.FindResource("Icons.GitHub") as Avalonia.Media.Geometry;
+        }
+
+        private async void OnRefreshGitHub(object sender, RoutedEventArgs e)
+        {
+            await LoadGitHubAsync();
+        }
+
+        private async Task LoadGitHubAsync()
+        {
+            _githubRequest?.Cancel();
+            using var request = new CancellationTokenSource();
+            _githubRequest = request;
+            RefreshGitHub.IsEnabled = false;
+            _gitHubRepositories = null;
+            GitHubList.ItemsSource = null;
+            GitHubStatus.Text = "Loading GitHub repositories…";
+            try
+            {
+                var repositories = await Models.GitHubCli.GetRepositoriesAsync(request.Token);
+                if (!request.IsCancellationRequested)
+                {
+                    _gitHubRepositories = repositories;
+                    FilterGitHubRepositories();
+                }
+            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+            catch (InvalidOperationException ex)
+            {
+                if (!request.IsCancellationRequested)
+                    GitHubStatus.Text = ex.Message;
+            }
+            finally
+            {
+                if (_githubRequest == request)
+                {
+                    _githubRequest = null;
+                    RefreshGitHub.IsEnabled = true;
+                }
+            }
+        }
+
+        private void OnGitHubSearchChanged(object sender, TextChangedEventArgs e)
+        {
+            FilterGitHubRepositories();
+        }
+
+        private void FilterGitHubRepositories()
+        {
+            if (_gitHubRepositories == null)
+                return;
+
+            var query = GitHubSearch.Text ?? string.Empty;
+            var matches = _gitHubRepositories.FindAll(repo => repo.Matches(query));
+            GitHubList.ItemsSource = matches;
+            GitHubStatus.Text = _gitHubRepositories.Count == 0 ? "No repositories available for this account." :
+                matches.Count == 0 ? "No matching GitHub repositories." : string.Empty;
+        }
+
+        private void OnCloneGitHub(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { DataContext: Models.GitHubRepository repo })
+                ViewModels.Welcome.Instance.OpenCloneDialog(repo);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -100,6 +200,28 @@ namespace SourceGit.Views
 
             if (!e.Handled && e.KeyModifiers == KeyModifiers.None)
             {
+                if (GitHubPanel.IsVisible)
+                {
+                    if (e.Key == Key.Escape)
+                    {
+                        ShowLocalRepositories();
+                        SearchBox.Focus();
+                        e.Handled = true;
+                    }
+                    else if (e.Key == Key.Down && GitHubSearch.IsFocused && GitHubList.Items.Count > 0)
+                    {
+                        GitHubList.SelectedIndex = 0;
+                        GitHubList.Focus(NavigationMethod.Directional);
+                        e.Handled = true;
+                    }
+                    else if (e.Key == Key.Enter && GitHubList.IsKeyboardFocusWithin &&
+                             GitHubList.SelectedItem is Models.GitHubRepository repo)
+                    {
+                        ViewModels.Welcome.Instance.OpenCloneDialog(repo);
+                        e.Handled = true;
+                    }
+                    return;
+                }
                 if (e.Key == Key.Down && ViewModels.Welcome.Instance.Rows.Count > 0)
                 {
                     TreeContainer.SelectedIndex = 0;
@@ -133,7 +255,7 @@ namespace SourceGit.Views
 
         private void OnSearchHotKey(object sender, RoutedEventArgs e)
         {
-            SearchBox.Focus(NavigationMethod.Directional);
+            (GitHubPanel.IsVisible ? GitHubSearch : SearchBox).Focus(NavigationMethod.Directional);
             e.Handled = true;
         }
 
@@ -467,6 +589,8 @@ namespace SourceGit.Views
             }
         }
 
+        private CancellationTokenSource _githubRequest;
+        private List<Models.GitHubRepository> _gitHubRepositories;
         private PointerPressedEventArgs _pressTreeNodeEvent = null;
         private bool _startDragTreeNode = false;
         private readonly DataFormat<string> _dndRepoNode = DataFormat.CreateStringApplicationFormat("gitgator-dnd-repo-node");

@@ -9,6 +9,12 @@ using System.Threading.Tasks;
 
 namespace SourceGit.Models
 {
+    public sealed record GitHubRepository(string FullName, bool IsPrivate)
+    {
+        public string CloneUrl => $"https://{GitHubCli.Host}/{FullName}.git";
+        public bool Matches(string query) => FullName.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     ///     Browser sign-in for GitHub through the GitHub CLI (gh). gh runs GitHub's device flow:
     ///     it shows a one-time code, the user approves it on github.com, and gh keeps the token.
@@ -19,6 +25,38 @@ namespace SourceGit.Models
         public const string Host = "github.com";
         public const string DefaultDeviceUrl = "https://github.com/login/device";
         public const string InstallUrl = "https://github.com/cli/cli#installation";
+
+        public static async Task<List<GitHubRepository>> GetRepositoriesAsync(CancellationToken cancellation)
+        {
+            var gh = Find() ?? throw new InvalidOperationException("Install GitHub CLI (gh), then sign in through Accounts and sign-in.");
+            var result = await RunAsync(gh, ["api", "--hostname", Host, "--paginate",
+                "user/repos?per_page=100&sort=pushed&direction=desc",
+                "--jq", ".[] | [.full_name, (.private | tostring)] | @tsv"],
+                TimeSpan.FromSeconds(60), cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException("Couldn’t load repositories. Check your connection and GitHub login in Accounts and sign-in.");
+
+            return ParseRepositories(result.StdOut);
+        }
+
+        public static List<GitHubRepository> ParseRepositories(string output)
+        {
+            var repositories = new List<GitHubRepository>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using var reader = new StringReader(output);
+            while (reader.ReadLine() is { } line)
+            {
+                var fields = line.Split('\t');
+                if (fields.Length == 2 && REG_REPOSITORY().IsMatch(fields[0]) &&
+                    bool.TryParse(fields[1], out var isPrivate) && seen.Add(fields[0]))
+                    repositories.Add(new GitHubRepository(fields[0], isPrivate));
+            }
+            return repositories;
+        }
+
+        [GeneratedRegex(@"^[A-Za-z0-9_-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+$")]
+        private static partial Regex REG_REPOSITORY();
 
         /// <summary>The signed-in GitHub account.</summary>
         public sealed record Account(string Login, string Id, string Name)
@@ -244,7 +282,7 @@ namespace SourceGit.Models
             return start;
         }
 
-        private static async Task<(int ExitCode, string StdOut, string Output)> RunAsync(string gh, string[] args, TimeSpan timeout)
+        private static async Task<(int ExitCode, string StdOut, string Output)> RunAsync(string gh, string[] args, TimeSpan timeout, CancellationToken cancellation = default)
         {
             try
             {
@@ -252,7 +290,8 @@ namespace SourceGit.Models
                 proc.Start();
                 proc.StandardInput.Close();
 
-                using var cts = new CancellationTokenSource(timeout);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                cts.CancelAfter(timeout);
                 var stdout = proc.StandardOutput.ReadToEndAsync(cts.Token);
                 var stderr = proc.StandardError.ReadToEndAsync(cts.Token);
                 try
