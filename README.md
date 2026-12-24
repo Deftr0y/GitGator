@@ -5,10 +5,9 @@
 A free, open-source Git GUI focused on Ubuntu and Linux, starting from
 [SourceGit](https://github.com/sourcegit-scm/sourcegit) under the MIT license.
 
-This is an initial development baseline, version 0.1.0. The interface assumes
-you work with an AI assistant: it shows what you need to decide and keeps the
-technical tools one click away. Colors and shapes follow PeerBrush's warm dark
-website and Ubuntu's dark style.
+This is an initial development baseline, version 0.1.0. The interface makes
+routine Git actions clear and keeps technical tools one click away. Colors
+and shapes follow PeerBrush's warm dark website and Ubuntu's dark style.
 
 - **Header.** The branch pill shows where you are and switches or creates
   branches. Next to it, one sentence says whether the branch is in sync
@@ -38,10 +37,8 @@ website and Ubuntu's dark style.
   nothing staged the button is **Commit all**. Select files and choose
   **Stage selected** (or Space/Enter, or double-click) to commit only part of
   the work; a **Staged for commit** list appears and the button becomes
-  **Commit staged**. **Write with AI** drafts the message from the staged
-  changes, staging everything first when nothing is staged; without a provider
-  it opens Preferences on the AI page. File previews stay hidden until you
-  choose **Preview**. Committing is local; Pull and Push remain separate.
+  **Commit staged**. Write your commit message directly; file previews stay
+  hidden until you choose **Preview**. Committing is local; Pull and Push remain separate.
 - **History.** Taller rows with message, author and time. The commit ID column
   is off by default and can be turned back on from the column options. The
   detail panel leads with author and message; ID, parents and refs follow as
@@ -54,16 +51,10 @@ or repository name, then choose **Clone…** to review the destination folder.
 Choose **Local repositories** or press Escape to return to the saved list.
 
 GitGator inherits SourceGit's commit graph, branches, remotes, stash,
-merge/rebase, worktrees and optional AI commit-message generation. Less-used
-tools are available through menus. The orange gator identity is used throughout
-the app. Further AI features are planned.
-AI providers are optional and may charge separately. No provider is configured
-by default. When you request a message, the provider receives the branch name,
-the selected paths and their change types, plus any custom instructions. It can
-request staged diffs for those paths. Review the selection before generating a
-message, especially if you have local configuration files or credentials staged.
-To keep an API key out of `preference.json`, choose the environment variable
-option and enter the variable name in the key field.
+merge/rebase and worktrees. Less-used tools are available through menus.
+GitGator has no built-in AI provider or commit-message generation integration.
+Legacy AI provider settings are ignored and omitted on the next normal settings
+save; GitGator no longer queries providers or sends diffs to them.
 
 ## Build and run on Ubuntu
 
@@ -160,7 +151,6 @@ as build artifacts for 14 days. Publishing a release is a separate step.
 1. Validate the inherited interface on Ubuntu with X11 and Wayland, and on Windows.
 2. Refine onboarding around GitGator's orange gator identity.
 3. Validate package install, upgrade and removal on clean Ubuntu systems.
-4. Design opt-in AI assistance with clear controls over submitted repository data.
 
 ## License and credits
 
