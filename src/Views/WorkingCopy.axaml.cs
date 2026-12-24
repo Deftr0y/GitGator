@@ -390,69 +390,6 @@ namespace SourceGit.Views
             e.Handled = true;
         }
 
-        private async void OnWriteWithAI(object sender, RoutedEventArgs e)
-        {
-            e.Handled = true;
-
-            var repoView = this.FindAncestorOfType<Repository>();
-            if (repoView is not { DataContext: ViewModels.Repository repo } || DataContext is not ViewModels.WorkingCopy vm)
-                return;
-
-            var services = repo.GetPreferredOpenAIServices();
-            if (services.Count == 0)
-            {
-                // No provider yet: take the user straight to where one is added.
-                if (TopLevel.GetTopLevel(this) is Window owner)
-                {
-                    var preferences = new Preferences();
-                    preferences.SelectAITab();
-                    await preferences.ShowDialog(owner);
-                }
-
-                return;
-            }
-
-            // The assistant reads staged changes. With nothing staged it gets everything, like "Commit all".
-            if (vm.Staged.Count == 0)
-            {
-                if (vm.Unstaged.Count == 0)
-                    return;
-
-                if (!await vm.StageChangesAsync(vm.Unstaged, null))
-                    return;
-
-                for (var i = 0; i < 50 && vm.Staged.Count == 0; i++)
-                    await Task.Delay(100);
-
-                if (vm.Staged.Count == 0)
-                    return;
-            }
-
-            if (services.Count == 1)
-            {
-                DoOpenAIAssistant(repo, services[0], vm.Staged);
-                return;
-            }
-
-            var menu = new ContextMenu();
-            menu.Placement = PlacementMode.TopEdgeAlignedLeft;
-            foreach (var service in services)
-            {
-                var dup = service;
-                var item = new MenuItem();
-                item.Header = service.Name;
-                item.Click += (_, ev) =>
-                {
-                    DoOpenAIAssistant(repo, dup, vm.Staged);
-                    ev.Handled = true;
-                };
-                menu.Items.Add(item);
-            }
-
-            if (sender is Control anchor)
-                menu.Open(anchor);
-        }
-
         private async void OnCommitWithAutoStage(object _, RoutedEventArgs e)
         {
             if (App.GetLauncher() is { CommandPalette: { } } launcher)
@@ -1130,41 +1067,6 @@ namespace SourceGit.Views
             var changes = selection.Changes;
             var menu = new ContextMenu();
 
-            MenuItem ai = null;
-            var services = repo.GetPreferredOpenAIServices();
-            if (services.Count > 0)
-            {
-                ai = new MenuItem();
-                ai.Icon = this.CreateMenuIcon("Icons.AIAssist");
-                ai.Header = App.Text("ChangeCM.GenerateCommitMessage");
-
-                if (services.Count == 1)
-                {
-                    ai.Click += (_, e) =>
-                    {
-                        DoOpenAIAssistant(repo, services[0], changes);
-                        e.Handled = true;
-                    };
-                }
-                else
-                {
-                    foreach (var service in services)
-                    {
-                        var dup = service;
-
-                        var item = new MenuItem();
-                        item.Header = service.Name;
-                        item.Click += (_, e) =>
-                        {
-                            DoOpenAIAssistant(repo, dup, changes);
-                            e.Handled = true;
-                        };
-
-                        ai.Items.Add(item);
-                    }
-                }
-            }
-
             if (changes.Count == 1)
             {
                 var change = changes[0];
@@ -1329,12 +1231,6 @@ namespace SourceGit.Views
                     menu.Items.Add(new MenuItem() { Header = "-" });
                 }
 
-                if (ai != null)
-                {
-                    menu.Items.Add(ai);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-
                 if (selection.IsSingleFolder)
                 {
                     var history = new MenuItem();
@@ -1475,12 +1371,6 @@ namespace SourceGit.Views
                 menu.Items.Add(stash);
                 menu.Items.Add(patch);
 
-                if (ai != null)
-                {
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                    menu.Items.Add(ai);
-                }
-
                 if (selection.IsSingleFolder)
                 {
                     var history = new MenuItem();
@@ -1596,15 +1486,5 @@ namespace SourceGit.Views
             menu.Items.Add(new MenuItem() { Header = "-" });
         }
 
-        private void DoOpenAIAssistant(ViewModels.Repository repo, AI.Service serivce, List<Models.Change> changes)
-        {
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner == null)
-                return;
-
-            var assistant = new ViewModels.AIAssistant(repo, serivce, changes);
-            var view = new AIAssistant() { DataContext = assistant };
-            view.Show(owner);
-        }
     }
 }

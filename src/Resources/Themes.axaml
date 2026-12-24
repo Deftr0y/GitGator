@@ -40,8 +40,7 @@
       <Color x:Key="Color.RowHover">#0A000000</Color>
       <Color x:Key="Color.RowSelected">#26E95420</Color>
       <Color x:Key="Color.RowSelectedHover">#33E95420</Color>
-      <Color x:Key="Color.AI">#FF1C6FD1</Color>
-      <Color x:Key="Color.AISurface">#141C6FD1</Color>
+      <Color x:Key="Color.Remote">#FF1C6FD1</Color>
       <Color x:Key="Color.Success">#FF257447</Color>
       <Color x:Key="Color.Warning">#FF8D5909</Color>
       <Color x:Key="Color.Danger">#FFB52E43</Color>
@@ -87,8 +86,7 @@
       <Color x:Key="Color.RowHover">#0DFFFFFF</Color>
       <Color x:Key="Color.RowSelected">#33E95420</Color>
       <Color x:Key="Color.RowSelectedHover">#40E95420</Color>
-      <Color x:Key="Color.AI">#FF5AAAFF</Color>
-      <Color x:Key="Color.AISurface">#1F5AAAFF</Color>
+      <Color x:Key="Color.Remote">#FF5AAAFF</Color>
       <Color x:Key="Color.Success">#FF8FCF8F</Color>
       <Color x:Key="Color.Warning">#FFF1BE62</Color>
       <Color x:Key="Color.Danger">#FFEF8A96</Color>
@@ -158,9 +156,8 @@
   <SolidColorBrush x:Key="Brush.RowHover" Color="{DynamicResource Color.RowHover}"/>
   <SolidColorBrush x:Key="Brush.RowSelected" Color="{DynamicResource Color.RowSelected}"/>
   <SolidColorBrush x:Key="Brush.RowSelectedHover" Color="{DynamicResource Color.RowSelectedHover}"/>
-  <!-- Blue marks anything an AI wrote or will write, as on the PeerBrush site. -->
-  <SolidColorBrush x:Key="Brush.AI" Color="{DynamicResource Color.AI}"/>
-  <SolidColorBrush x:Key="Brush.AISurface" Color="{DynamicResource Color.AISurface}"/>
+  <!-- Blue marks remote Git operations. -->
+  <SolidColorBrush x:Key="Brush.Remote" Color="{DynamicResource Color.Remote}"/>
 
   <!-- Quiet list selection: a warm tint instead of a saturated accent bar. -->
   <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="{DynamicResource Color.RowSelected}"/>

@@ -24,7 +24,7 @@
             <TextBlock Classes="eyebrow" Text="FROM THE REMOTE"/>
             <Border Classes="route_chip">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Path Width="14" Height="14" Data="{StaticResource Icons.Remote}" Fill="{DynamicResource Brush.AI}"/>
+                <Path Width="14" Height="14" Data="{StaticResource Icons.Remote}" Fill="{DynamicResource Brush.Remote}"/>
                 <TextBlock x:Name="RouteFrom" Classes="route_name" MaxWidth="170" Text="{Binding RouteSource}"/>
               </StackPanel>
             </Border>

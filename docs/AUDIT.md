@@ -63,3 +63,7 @@ hosting or AI provider during the tests. Outside processes can still modify
 Git state between a check and the command that uses it. API keys entered
 directly remain in the preferences JSON. Use the environment variable option
 to avoid storing the key there.
+
+**December 24, 2026 update:** the built-in AI commit-message integration,
+including provider settings and SDKs, has been removed from current source.
+The AI observations above describe the historical audited revision only.

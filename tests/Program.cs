@@ -36,7 +36,7 @@ try
         (nameof(StashIdentity), StashIdentity),
         (nameof(CredentialScope), CredentialScope),
         (nameof(GitHubPicker), GitHubPicker),
-        (nameof(AssistantScope), AssistantScope),
+        (nameof(NoBuiltInAiIntegration), NoBuiltInAiIntegration),
         (nameof(Exports), Exports),
         (nameof(ConcurrentOutput), ConcurrentOutput),
         (nameof(LargeStatus), LargeStatus),
@@ -296,24 +296,14 @@ static async Task CredentialScope(string repo)
     Check(log.Lines.All(l => !l.Contains("test-only-value")), "URL credential appeared in log");
 }
 
-static async Task AssistantScope(string repo)
+static Task NoBuiltInAiIntegration(string repo)
 {
-    File.WriteAllText(Path.Combine(repo, "[ab]"), "included");
-    File.WriteAllText(Path.Combine(repo, "a"), "unselected");
-    Git(repo, "add", ".");
-    var paths = new Dictionary<string, string>(StringComparer.Ordinal) { ["[ab]"] = "" };
-
-    async Task<string> Request(string arguments)
-    {
-        var call = OpenAI.Chat.ChatToolCall.CreateFunctionToolCall("test", "GetDetailChangesInFile", BinaryData.FromString(arguments));
-        var result = await SourceGit.AI.ChatTools.ProcessAsync(call, repo, paths, null, null, CancellationToken.None);
-        return result.Content[0].Text;
-    }
-
-    var diff = await Request("""{"file":"[ab]","originalFile":"a"}""");
-    Check(diff.Contains("included") && !diff.Contains("unselected"), "Assistant diff included another file");
-    Check(!(await Request("""{"file":"a"}""")).Contains("unselected"), "Assistant read an unselected file");
-    Check(!(await Request("""{"file":"."}""")).Contains("included"), "Assistant read the whole index");
+    var assembly = typeof(Repository).Assembly;
+    Check(assembly.GetTypes().All(type => !(type.FullName ?? "").StartsWith("SourceGit.AI.", StringComparison.Ordinal)), "AI implementation remains in the build");
+    Check(assembly.GetReferencedAssemblies().All(reference => !(reference.Name ?? "").Contains("OpenAI", StringComparison.OrdinalIgnoreCase)), "AI provider SDK remains referenced");
+    Check(typeof(SourceGit.ViewModels.Preferences).GetProperty("OpenAIServices") == null, "AI provider settings remain");
+    Check(typeof(SourceGit.Models.RepositorySettings).GetProperty("PreferredOpenAIService") == null, "Repository AI provider settings remain");
+    return Task.CompletedTask;
 }
 
 static async Task Exports(string repo)

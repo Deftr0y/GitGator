@@ -39,20 +39,6 @@ The project uses the following third-party libraries or assets
 - **Version**: 8.4.2
 - **License**: MIT License
 
-### OpenAI .NET SDK
-
-- **Source**: https://github.com/openai/openai-dotnet
-- **Version**: 2.10.0
-- **License**: MIT License
-- **License Link**: https://github.com/openai/openai-dotnet/blob/main/LICENSE
-
-### Azure.AI.OpenAI
-
-- **Source**: https://github.com/Azure/azure-sdk-for-net
-- **Version**: 2.9.0-beta.1
-- **License**: MIT License
-- **License Link**: https://github.com/Azure/azure-sdk-for-net/blob/main/LICENSE.txt
-
 ### BitMiracle.LibTiff.NET
 
 - **Source**: https://github.com/BitMiracle/libtiff.net
